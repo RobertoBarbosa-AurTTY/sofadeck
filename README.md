@@ -11,6 +11,7 @@ No app to install on the phone, no account, no cloud: scan a QR code on your loc
 ![Linux X11](https://img.shields.io/badge/Linux-X11-FCC624?logo=linux&logoColor=black)
 
 <img src="docs/main.png" alt="Main screen: audio, touchpad and buttons" height="520">
+<img src="docs/apps.png" alt="App launcher: favourites, recents and categories" height="520">
 <img src="docs/window-menu.png" alt="Window menu: minimize, maximize, close, force close and minimized windows" height="520">
 <img src="docs/power-menu.png" alt="Power menu: lock, suspend, hibernate, restart, power off" height="520">
 <img src="docs/gamepad-ps2.png" alt="PS2-style gamepad" height="260">
