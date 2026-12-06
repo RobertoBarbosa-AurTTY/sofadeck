@@ -76,7 +76,7 @@
   .games svg { width: 30px; height: 22px; flex: none; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); z-index: 10; }
   #game[hidden] { display: none; }
-  .tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .tools .icon-btn {
     width: auto; height: 58px; background: var(--card); border-radius: 14px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
@@ -161,8 +161,20 @@
   #pwr { color: var(--err); }
 
   /* --- mic, air mouse --- */
-  #micbtn.on { background: var(--err); color: #111318; border-color: var(--err); }
-  #micbtn[hidden], #air[hidden] { display: none; }
+  #micbtn.on, #cambtn.on { background: var(--err); color: #111318; border-color: var(--err); }
+  #micbtn[hidden], #cambtn[hidden], #air[hidden] { display: none; }
+  #camview {
+    position: fixed; right: 22px; top: 112px; z-index: 5; width: 30vw; max-width: 150px;  /* over the touchpad's empty top corner, never over buttons */
+    background: #000; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  }
+  #camview[hidden] { display: none; }
+  #camview video { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+  #camview video.front { transform: scaleX(-1); }
+  #camview .cb { display: flex; }
+  #camview .cb button { flex: 1; height: 38px; border: 0; background: var(--card); color: var(--fg); display: grid; place-items: center; }
+  #camview .cb button + button { border-left: 1px solid var(--line); }
+  #camview .cb svg { width: 20px; height: 20px; }
+  #camview .cb .stop { color: var(--err); }
   #air {
     position: absolute; top: 8px; left: 8px; z-index: 1; height: 32px; padding: 0 10px; border-radius: 10px;
     border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: .75rem;
@@ -233,11 +245,11 @@
   <button class="icon-btn" id="micbtn" aria-label="Microfone do celular no PC" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
   </button>
+  <button class="icon-btn" id="cambtn" aria-label="Câmera do celular como webcam do PC" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m15 10.5 6-3.5v10l-6-3.5"/></svg>
+  </button>
   <button class="icon-btn" id="gear" aria-label="Ajustes">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-  </button>
-  <button class="icon-btn" id="pwr" aria-label="Energia">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
   </button>
 </div>
 
@@ -254,7 +266,7 @@
   <label class="chk"><input type="checkbox" id="showctx" checked> Botões do app em foco</label>
   <button id="install" hidden>Instalar como app</button>
   <div id="tlsTip" hidden>
-    <p class="tip">Recursos extras (instalar como app, compartilhar com o PC, microfone, mouse no ar e áudio mais leve) precisam do modo seguro. Na primeira vez o navegador mostra um aviso: toque em "Avançado" e depois em "Continuar".</p>
+    <p class="tip">Recursos extras (instalar como app, compartilhar com o PC, microfone, webcam, mouse no ar e áudio mais leve) precisam do modo seguro. Na primeira vez o navegador mostra um aviso: toque em "Avançado" e depois em "Continuar".</p>
     <button id="gohttps">Ativar recursos extras</button>
   </div>
 </div>
@@ -300,14 +312,18 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
     <span>Apps</span>
   </button>
-  <button class="icon-btn" data-key="XF86AudioLowerVolume" aria-label="Diminuir volume do PC">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 12h5"/></svg>
-    <span>Vol −</span>
+  <button class="icon-btn" id="pwr" aria-label="Energia">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
+    <span>Energia</span>
   </button>
-  <button class="icon-btn" data-key="XF86AudioRaiseVolume" aria-label="Aumentar volume do PC">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 12h5M18 9.5v5"/></svg>
-    <span>Vol +</span>
-  </button>
+</div>
+
+<div id="camview" hidden>
+  <video id="camvideo" autoplay muted playsinline></video>
+  <div class="cb">
+    <button id="camflip" aria-label="Trocar de câmera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></button>
+    <button id="camstop" class="stop" aria-label="Desligar a câmera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
 </div>
 
 <div id="kbd" hidden>
@@ -966,12 +982,12 @@ function paintMedia(m) {
     ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
   const art = m.art ? (m.art === '/art' ? '/art?t=' + encodeURIComponent(m.title) : m.art) : '';
-  if ($('mart').dataset.src !== art) { $('mart').dataset.src = art; $('mart').src = art; }
-  $('mart').hidden = !art;
+  if ($('mart').dataset.src !== art) { $('mart').dataset.src = art; delete $('mart').dataset.bad; if (art) $('mart').src = art; }
+  $('mart').hidden = !art || 'bad' in $('mart').dataset;  // a cover that failed stays hidden until the track changes
   $('mpos').hidden = !m.length;
   if (m.length && Date.now() - seeking > 2500) { $('mpos').max = Math.round(m.length); $('mpos').value = Math.round(m.position); }
 }
-$('mart').onerror = () => { $('mart').hidden = true; };
+$('mart').onerror = () => { $('mart').dataset.bad = ''; $('mart').hidden = true; };
 for (const b of document.querySelectorAll('[data-media]')) b.onclick = () => { send('media ' + b.dataset.media); navigator.vibrate?.(15); setTimeout(readState, 300); };
 $('mpos').oninput = () => { seeking = Date.now(); };
 $('mpos').onchange = () => { seeking = Date.now(); send('media seek ' + $('mpos').value); };
@@ -1010,7 +1026,7 @@ function paintCtx(w) {
 
 /* --- the phone's microphone as a PC microphone --- */
 let mic = null;
-async function startMic() {
+async function startMic(quiet = false) {
   if (!window.isSecureContext) return toast(t('O microfone precisa dos recursos extras (Ajustes → Ativar recursos extras)'));
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
@@ -1037,7 +1053,7 @@ async function startMic() {
     mic = { stream, actx, sock };
     node.port.onmessage = (e) => { if (sock.readyState === 1 && sock.bufferedAmount < 48000) sock.send(e.data); };
     sock.onmessage = (e) => {
-      if (e.data === 'ok') { $('micbtn').classList.add('on'); toast(t(playing ? 'Microfone ligado. Dica: pare o áudio do celular para não dar eco' : 'Microfone ligado: escolha "Microfone do celular" no app')); }
+      if (e.data === 'ok') { $('micbtn').classList.add('on'); if (!quiet) toast(t(playing ? 'Microfone ligado. Dica: pare o áudio do celular para não dar eco' : 'Microfone ligado: escolha "Microfone do celular" no app')); }
       else { toast(t(e.data === 'busy' ? 'Outro celular já está usando o microfone' : 'O PC não conseguiu criar o microfone')); stopMic(); }
     };
     sock.onclose = () => stopMic();
@@ -1052,7 +1068,79 @@ function stopMic() {
   $('micbtn').classList.remove('on');
 }
 $('micbtn').onclick = () => (mic ? stopMic() : startMic());
-capsReady.then(() => { if (caps.mic && window.isSecureContext && navigator.mediaDevices) $('micbtn').hidden = false; });
+capsReady.then(() => {
+  // On plain HTTP the browser blocks the mic and camera; the buttons still show
+  // and a tap explains how to turn on the extras.
+  if (caps.mic && (caps.https || window.isSecureContext)) $('micbtn').hidden = false;
+  if (caps.cam && (caps.https || window.isSecureContext)) $('cambtn').hidden = false;
+});
+
+/* --- the phone's camera as a PC webcam (with the phone's mic) --- */
+let cam = null;
+async function startCam(facing = store.get('camface', 'user')) {
+  if (!window.isSecureContext) return toast(t('A câmera precisa dos recursos extras (Ajustes → Ativar recursos extras)'));
+  if (cam) stopCam(true);
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+  } catch { return toast(t('Sem permissão para a câmera')); }
+  const video = $('camvideo');
+  video.srcObject = stream; video.classList.toggle('front', facing === 'user');
+  video.play().catch(() => {});
+  const sock = new WebSocket(`${WS}://${location.host}/cam`);
+  sock.binaryType = 'arraybuffer';
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+  const c = cam = { stream, sock, facing, ownMic: false, lock: null, sending: false };
+  const frame = () => {
+    if (cam !== c) return;
+    const w = video.videoWidth, h = video.videoHeight;
+    // Skip a frame while the network is still busy with the last ones: late
+    // frames would only add delay.
+    if (w && sock.readyState === 1 && !c.sending && sock.bufferedAmount < 400000) {
+      const k = Math.min(1, 1280 / Math.max(w, h));
+      canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      c.sending = true;
+      canvas.toBlob(async (b) => {
+        if (b && cam === c && sock.readyState === 1) sock.send(await b.arrayBuffer());
+        c.sending = false;
+      }, 'image/jpeg', 0.7);
+    }
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(frame); else setTimeout(frame, 40);
+  };
+  sock.onmessage = async (e) => {
+    if (e.data === 'ok') {
+      $('cambtn').classList.add('on'); $('camview').hidden = false;
+      frame();
+      if (!mic && caps.mic) { c.ownMic = true; startMic(true); }  // video calls want sound too
+      c.lock = await navigator.wakeLock?.request('screen').catch(() => null);
+      toast(t('Webcam ligada: escolha a câmera "sofadeck" no app do PC'));
+    } else {
+      toast(t(e.data === 'busy' ? 'Outro celular já está usando a câmera' : 'O PC não tem a câmera virtual (veja o README)'));
+      stopCam();
+    }
+  };
+  sock.onclose = () => { if (cam === c) stopCam(); };
+}
+function stopCam(switching = false) {
+  if (!cam) return;
+  const c = cam; cam = null;
+  c.stream.getTracks().forEach((tr) => tr.stop());
+  if (c.sock.readyState <= 1) c.sock.close();
+  c.lock?.release().catch(() => {});
+  if (switching) return;
+  if (c.ownMic) stopMic();
+  $('camvideo').srcObject = null;
+  $('cambtn').classList.remove('on'); $('camview').hidden = true;
+}
+$('cambtn').onclick = () => (cam ? stopCam() : startCam());
+$('camstop').onclick = () => stopCam();
+$('camflip').onclick = () => {
+  if (!cam) return;
+  const f = cam.facing === 'user' ? 'environment' : 'user', own = cam.ownMic;
+  store.set('camface', f);
+  startCam(f).then(() => { if (cam) cam.ownMic = own; });
+};
 </script>
 </body>
 </html>

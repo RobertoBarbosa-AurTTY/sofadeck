@@ -1,8 +1,10 @@
 <div align="center">
 
+<img src="icons/icon.svg" alt="" width="96" height="96">
+
 # sofadeck
 
-**Control your Linux PC from the couch: your phone becomes its speaker, touchpad, keyboard and gamepad.**
+**Control your Linux PC from the couch: your phone becomes its speaker, touchpad, keyboard, gamepad and webcam.**
 
 No app to install on the phone, no account, no cloud: scan a QR code on your local network and it works in the browser.
 
@@ -29,6 +31,7 @@ No app to install on the phone, no account, no cloud: scan a QR code on your loc
 | 🧭 **Buttons for the focused app** | Firefox/Chrome get back, forward, tabs; mpv/VLC get play, seek, fullscreen; PCSX2/snes9x/Steam get a shortcut to the gamepad. |
 | ▶️ **Now playing** | Cover, title, play/pause, next and a seek bar for Spotify, mpv, browser tabs and any MPRIS player. |
 | 🎙️ **Microphone** | The phone's microphone shows up on the PC as "Microfone do celular", for calls and games. *(extra)* |
+| 📷 **Webcam** | The phone's camera becomes a webcam named "sofadeck" for Meet, Discord, OBS or any video app, with the phone's mic turned on too. Front or back camera, with a small preview on the phone. Needs `./install.sh --webcam`. *(extra)* |
 | 📤 **Share to the PC** | Install it as an app and "sofadeck" appears in the phone's share menu: links open on the PC, text goes to its clipboard, files land in `Downloads/sofadeck`. *(extra)* |
 | 📋 **Clipboard** | Copy on the phone and paste on the PC, or the other way round. |
 | ⌨️ **Keyboard** | Type text on the phone's keyboard, plus Enter, Esc, arrows, Alt+Tab and other shortcuts, plus your own buttons. |
@@ -56,7 +59,7 @@ That's all it takes for the speaker, touchpad, keyboard, gamepads, apps and menu
 
 ### Extras (secure mode)
 
-Browsers only allow some things on HTTPS: **installing as an app, the share menu, the microphone, the air mouse, tilt steering and Opus audio**. The same address also answers on `https://`, with a certificate the PC makes itself (a home network address can't get a public one).
+Browsers only allow some things on HTTPS: **installing as an app, the share menu, the microphone, the webcam, the air mouse, tilt steering and Opus audio**. The same address also answers on `https://`, with a certificate the PC makes itself (a home network address can't get a public one).
 
 On the phone, open **Settings → Turn on extras**. The first time the browser warns that the connection isn't private: tap **Advanced → Proceed** (Chrome) or **Show details → visit** (Safari). Then, in Chrome's menu, **Install app**. The pairing carries over.
 
@@ -67,6 +70,7 @@ To make HTTPS the default for everyone (the QR code opens `https://`), start it 
 ```sh
 ./install.sh            # starts with your session
 ./install.sh --uinput   # also enables the real gamepad (and the mouse on Wayland); asks for sudo
+./install.sh --webcam   # also sets up the "sofadeck" webcam (needs v4l2loopback); asks for sudo
 journalctl --user -u sofadeck   # the address and the PIN
 ```
 
@@ -78,6 +82,7 @@ journalctl --user -u sofadeck   # the address and the PIN
 - Optional:
   - `ffmpeg` with libopus: Opus audio.
   - `playerctl`: now playing.
+  - `v4l2loopback` (Arch and Debian/Ubuntu: `v4l2loopback-dkms`) and `ffmpeg`: the webcam.
   - `xclip`, `xsel` or `wl-clipboard`: clipboard.
   - `wtype`: typing text on Wayland (otherwise US-layout characters only).
   - `qrencode`: QR code in the terminal.
@@ -136,6 +141,7 @@ The phone only sends the button's number: the commands live on the PC.
 - Control connections and uploads must come from the sofadeck page itself, so other websites open on the phone can't use the pairing.
 - A paired phone can type text, which means it can do anything you can do at the keyboard. Run `--new-pin` if you lose a paired phone.
 - `--uinput` lets programs of the logged-in user create virtual input devices, as game controller drivers do.
+- The webcam only sends video while its button is on (it shows in red, with a preview on the phone), and the phone's browser asks for camera permission the first time.
 
 ## Status
 

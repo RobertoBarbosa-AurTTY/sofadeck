@@ -706,9 +706,13 @@ def clipboard_set(text: str) -> bool:
     return False
 
 
+APP_ICON = Path(__file__).resolve().parent / "icons" / "icon-192.png"
+
+
 def notify(title: str, body: str = ""):
     if shutil.which("notify-send"):
-        subprocess.Popen(["notify-send", "-a", "sofadeck", title, body], stderr=subprocess.DEVNULL)
+        subprocess.Popen(["notify-send", "-a", "sofadeck", "-i", str(APP_ICON), title, body],
+                         stderr=subprocess.DEVNULL)
 
 
 # --------------------------------------------------------------- share ----
@@ -787,8 +791,15 @@ def media_info() -> dict:
             "art": "/art" if art.startswith("file://") else art if art.startswith("https://") else ""}
 
 
-def media_art() -> Path | None:
-    """The current track's local cover (only that file can be served)."""
+IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
+               (b"GIF8", "image/gif"), (b"RIFF", "image/webp"))
+
+
+def media_art() -> tuple[bytes, str] | None:
+    """The current track's local cover and its content type. Only the file the
+    player points at right now is served, and only if it really is an image:
+    browsers (YouTube in Chrome, Firefox) hand over a temporary file with no
+    extension, so the type comes from the file's first bytes."""
     if not shutil.which("playerctl"):
         return None
     r = subprocess.run(["playerctl", "metadata", "mpris:artUrl"], capture_output=True, text=True, check=False)
@@ -797,7 +808,18 @@ def media_art() -> Path | None:
         return None
     from urllib.parse import unquote
     path = Path(unquote(url[7:]))
-    return path if path.is_file() and path.suffix.lower() in ICON_EXT else None
+    try:
+        if not path.is_file() or path.stat().st_size > 10 * 1024 * 1024:
+            return None
+        data = path.read_bytes()
+    except OSError:
+        return None
+    for magic, ctype in IMAGE_MAGIC:
+        if data.startswith(magic) and (magic != b"RIFF" or data[8:12] == b"WEBP"):
+            return data, ctype
+    if path.suffix.lower() == ".svg" and b"<svg" in data[:4096]:
+        return data, "image/svg+xml"
+    return None
 
 
 def media_command(arg: str):
@@ -882,6 +904,69 @@ class PhoneMic:
             self.module = ""
         if getattr(self, "fifo", None):
             self.fifo.unlink(missing_ok=True)
+        if self.lock.locked():
+            self.lock.release()
+
+
+# -------------------------------------------------------------- camera ----
+CAM_LABEL = "sofadeck"
+
+
+def cam_device() -> str | None:
+    """The v4l2loopback device named "sofadeck" (see install.sh), if loaded."""
+    for d in sorted(Path("/sys/class/video4linux").glob("video*")):
+        try:
+            if (d / "name").read_text().strip() == CAM_LABEL:
+                return f"/dev/{d.name}"
+        except OSError:
+            continue
+    return None
+
+
+class PhoneCam:
+    """Feeds JPEG frames from the phone's camera into the virtual webcam.
+    ffmpeg decodes them and writes 1280x720 YUV to the v4l2loopback device;
+    portrait frames get side bars instead of being stretched."""
+    lock = threading.Lock()
+    W, H = 1280, 720
+
+    def __init__(self):
+        # Flipping between front and back camera reconnects while the old
+        # stream is still closing, so wait a moment before saying "busy".
+        if not self.lock.acquire(timeout=4):
+            raise RuntimeError("busy")
+        self.proc = None
+        try:
+            dev = cam_device()
+            if not dev or not shutil.which("ffmpeg"):
+                raise RuntimeError("no virtual camera (v4l2loopback) or no ffmpeg")
+            vf = (f"scale={self.W}:{self.H}:force_original_aspect_ratio=decrease,"
+                  f"pad={self.W}:{self.H}:(ow-iw)/2:(oh-ih)/2,format=yuv420p")
+            self.proc = subprocess.Popen(
+                ["ffmpeg", "-loglevel", "error", "-fflags", "nobuffer", "-probesize", "32",
+                 "-analyzeduration", "0", "-use_wallclock_as_timestamps", "1",
+                 "-f", "image2pipe", "-c:v", "mjpeg", "-i", "pipe:0",
+                 "-vf", vf, "-fps_mode", "passthrough", "-f", "v4l2", dev],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        except Exception:
+            self.cleanup()
+            raise
+
+    def write(self, jpeg: bytes):
+        self.proc.stdin.write(jpeg)
+        self.proc.stdin.flush()
+
+    def cleanup(self):
+        if self.proc:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass
+            try:
+                self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+            self.proc = None
         if self.lock.locked():
             self.lock.release()
 
@@ -1023,6 +1108,9 @@ class X11Input:
         subprocess.run(["xdotool", "type", "--delay", "8", "--", text], check=False)
 
 
+WS_MAX_FRAME = 16 * 1024 * 1024
+
+
 def ws_frames(rfile, binary=False):
     """Yield payloads from a client WebSocket until it closes: text frames as
     str, and binary frames as bytes when binary is set."""
@@ -1035,10 +1123,16 @@ def ws_frames(rfile, binary=False):
             length = struct.unpack(">H", rfile.read(2))[0]
         elif length == 127:
             length = struct.unpack(">Q", rfile.read(8))[0]
+        if length > WS_MAX_FRAME:
+            return
         mask = rfile.read(4) if head[1] & 0x80 else b"\0\0\0\0"
-        data = bytearray(rfile.read(length))
-        for i in range(len(data)):
-            data[i] ^= mask[i % 4]
+        data = rfile.read(length)
+        if mask != b"\0\0\0\0" and data:
+            # One big-integer XOR instead of a Python loop: camera frames are
+            # ~100 KB each, 25 times a second.
+            n = len(data)
+            key = int.from_bytes((mask * (n // 4 + 1))[:n], "big")
+            data = (int.from_bytes(data, "big") ^ key).to_bytes(n, "big")
         if opcode == 0x8:  # close
             return
         if opcode == 0x1:
@@ -1177,9 +1271,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not art:
                     self.send_error(404)
                     return
-                ctype = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp"}.get(
-                    art.suffix.lower(), "image/jpeg")
-                self.reply(art.read_bytes(), ctype)
+                self.reply(*art)
         elif url.path == "/clipboard":
             if self.paired():
                 self.reply(json.dumps({"text": clipboard_get()}).encode(), "application/json")
@@ -1237,6 +1329,9 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/mic":
             if self.paired() and self.same_origin():
                 self.mic()
+        elif url.path == "/cam":
+            if self.paired() and self.same_origin():
+                self.cam()
         else:
             self.send_error(404)
 
@@ -1245,6 +1340,7 @@ class Handler(BaseHTTPRequestHandler):
     def caps(self) -> dict:
         return {"tls": self.is_tls(), "https": bool(self.server.tls), "uinput": uinput_ok(), "opus": self.opus,
                 "media": bool(shutil.which("playerctl")), "mic": bool(shutil.which("pactl")),
+                "cam": bool(cam_device() and shutil.which("ffmpeg")),
                 "clipboard": any(shutil.which(c) for c in ("xclip", "xsel", "wl-copy")),
                 "window": bool(shutil.which("xprop")), "bspwm": bool(shutil.which("bspc"))}
 
@@ -1361,6 +1457,28 @@ class Handler(BaseHTTPRequestHandler):
             mic.cleanup()
             print(f"- microfone: {self.client_address[0]}")
 
+    def cam(self):
+        """Binary WebSocket with the phone's camera, one JPEG per message."""
+        self.ws_handshake()
+        try:
+            cam = PhoneCam()
+        except Exception as e:
+            print(f"! camera: {e}")
+            self.ws_send("busy" if str(e) == "busy" else "error")
+            return
+        print(f"+ camera: {self.client_address[0]}")
+        notify("Câmera do celular ligada", "Escolha a câmera \"sofadeck\" no app de vídeo")
+        self.ws_send("ok")
+        try:
+            for data in ws_frames(self.rfile, binary=True):
+                if isinstance(data, bytes) and data[:2] == b"\xff\xd8":
+                    cam.write(data)
+        except (OSError, ValueError):
+            pass
+        finally:
+            cam.cleanup()
+            print(f"- camera: {self.client_address[0]}")
+
     def ws_handshake(self):
         ws_key = self.headers.get("Sec-WebSocket-Key", "")
         accept = base64.b64encode(hashlib.sha1((ws_key + WS_GUID).encode()).digest()).decode()
@@ -1380,11 +1498,7 @@ class Handler(BaseHTTPRequestHandler):
         self.held = set()  # gamepad keys currently pressed by this client
         self.is_pad = False  # set on the first gamepad key from this client
         print(f"+ controle: {self.client_address[0]}")
-        subprocess.Popen(
-            ["notify-send", "-a", "Controle do PC", "Celular conectado",
-             f"{self.client_address[0]} está controlando o mouse"],
-            stderr=subprocess.DEVNULL,
-        )
+        notify("Celular conectado", f"{self.client_address[0]} está controlando o mouse")
         try:
             for msg in ws_frames(self.rfile):
                 self.handle_command(msg)
