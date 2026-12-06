@@ -13,16 +13,19 @@ import base64
 import ctypes
 import ctypes.util
 import hashlib
+import hmac
 import ipaddress
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import struct
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -44,6 +47,54 @@ ALLOWED_KEYS = {
 
 # Keys the gamepad pages may hold down (matching the emulator bindings).
 GAMEPAD_KEYS = {"Return", "BackSpace", "Up", "Down", "Left", "Right"} | set("hjkluiopwasdnm8264")
+
+
+# ------------------------------------------------------------- pairing ----
+# A phone must pair once before it can hear the audio or control the PC:
+# scanning the QR code (which carries the PIN) or typing the PIN sets a
+# long-lived cookie. Changing the PIN (--new-pin) unpairs every phone.
+CONF_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "sofadeck"
+COOKIE = "sofadeck"
+MAX_FAILS, LOCK_SECONDS = 5, 60
+
+
+class Pairing:
+    def __init__(self, new_pin: bool = False):
+        path = CONF_DIR / "pairing.json"
+        data = {}
+        if path.exists() and not new_pin:
+            data = json.loads(path.read_text())
+        if not data.get("pin") or not data.get("key"):
+            data = {"pin": f"{secrets.randbelow(10**6):06d}", "key": secrets.token_hex(32)}
+            CONF_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data))
+            tmp.chmod(0o600)
+            tmp.replace(path)
+        self.pin = data["pin"]
+        self.token = hmac.new(bytes.fromhex(data["key"]), self.pin.encode(), "sha256").hexdigest()
+        self.fails, self.locked_until = 0, 0.0
+        self.lock = threading.Lock()
+
+    def check_pin(self, pin: str) -> str:
+        """'ok', 'wrong' or 'locked'. Failures are counted for all clients together."""
+        with self.lock:
+            if time.monotonic() < self.locked_until:
+                return "locked"
+            if hmac.compare_digest(pin.strip().encode(), self.pin.encode()):
+                self.fails = 0
+                return "ok"
+            self.fails += 1
+            if self.fails >= MAX_FAILS:
+                self.fails, self.locked_until = 0, time.monotonic() + LOCK_SECONDS
+            return "wrong"
+
+    def has_cookie(self, header: str | None) -> bool:
+        for part in (header or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == COOKIE and hmac.compare_digest(value.encode(), self.token.encode()):
+                return True
+        return False
 
 
 # ---------------------------------------------------------------- apps ----
@@ -333,6 +384,7 @@ def ws_frames(rfile):
 
 class Handler(BaseHTTPRequestHandler):
     xinput = None
+    pairing: Pairing
     apps: dict[str, dict] = {}
     icons: dict[str, Path | None] = {}
 
@@ -342,6 +394,39 @@ class Handler(BaseHTTPRequestHandler):
             return True
         self.send_error(403)
         return False
+
+    def paired(self) -> bool:
+        """LAN client with a valid pairing cookie; answers 403/401 otherwise."""
+        if not self.lan_only():
+            return False
+        if self.pairing.has_cookie(self.headers.get("Cookie")):
+            return True
+        self.send_error(401)
+        return False
+
+    def pair(self, pin: str, redirect: bool):
+        result = self.pairing.check_pin(pin)
+        print(f"{'+' if result == 'ok' else '!'} pairing ({result}): {self.client_address[0]}")
+        if result != "ok":
+            if redirect:  # a stale QR code: show the page, which asks for the PIN
+                self.send_response(303)
+                self.send_header("Location", "/")
+                self.end_headers()
+            else:
+                self.reply(json.dumps({"ok": False, "reason": result}).encode(), "application/json")
+            return
+        self.send_response(303 if redirect else 200)
+        self.send_header("Set-Cookie", f"{COOKIE}={self.pairing.token}; Max-Age=31536000; "
+                                       "Path=/; HttpOnly; SameSite=Strict")
+        if redirect:
+            self.send_header("Location", "/")
+            self.end_headers()
+        else:
+            body = b'{"ok": true}'
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
     def reply(self, body: bytes, ctype: str, cache: str = "no-store"):
         self.send_response(200)
@@ -359,16 +444,26 @@ class Handler(BaseHTTPRequestHandler):
         page = {"/": "index.html", "/index.html": "index.html",
                 "/ps2": "gamepad.html", "/snes": "gamepad.html"}.get(url.path)
         if page:
-            self.reply((HERE / page).read_bytes(), "text/html; charset=utf-8")
+            html = (HERE / page).read_bytes().replace(
+                b"</body>", b'<script src="/pair.js"></script>\n</body>', 1)
+            self.reply(html, "text/html; charset=utf-8")
+        elif url.path == "/pair.js":
+            self.reply((HERE / "pair.js").read_bytes(), "text/javascript; charset=utf-8")
+        elif url.path == "/paired":
+            if self.paired():
+                self.reply(b"{}", "application/json")
+        elif url.path == "/pair":  # what the QR code opens
+            if self.lan_only():
+                self.pair(parse_qs(url.query).get("pin", [""])[0], redirect=True)
         elif url.path == "/apps":
-            if not self.lan_only():
+            if not self.paired():
                 return
             Handler.apps = list_apps()
             items = sorted(({"id": k, "name": v["name"]} for k, v in self.apps.items()),
                            key=lambda a: a["name"].lower())
             self.reply(json.dumps(items).encode(), "application/json")
         elif url.path == "/icon":
-            if not self.lan_only():
+            if not self.paired():
                 return
             app_id = parse_qs(url.query).get("id", [""])[0]
             app = self.apps.get(app_id)
@@ -385,15 +480,22 @@ class Handler(BaseHTTPRequestHandler):
                      ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(path.suffix.lower(), "image/x-xpixmap")
             self.reply(path.read_bytes(), ctype, "max-age=86400")
         elif url.path == "/stream":
-            self.stream()
+            if self.paired():
+                self.stream()
         elif url.path == "/ws":
-            client = ipaddress.ip_address(self.client_address[0])
-            if not self.xinput or not (client.is_private or client.is_loopback):
+            if not self.xinput:
                 self.send_error(403)
-                return
-            self.websocket()
+            elif self.paired():
+                self.websocket()
         else:
             self.send_error(404)
+
+    def do_POST(self):
+        if urlparse(self.path).path != "/pair" or not self.lan_only():
+            self.send_error(404)
+            return
+        length = min(int(self.headers.get("Content-Length") or 0), 64)
+        self.pair(self.rfile.read(length).decode("utf-8", "replace"), redirect=False)
 
     # --- audio --------------------------------------------------------------
     def stream(self):
@@ -410,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
                 "parec", "--raw", "--format=s16le",
                 f"--rate={RATE}", f"--channels={CHANNELS}",
                 "--latency-msec=20", "--device=@DEFAULT_MONITOR@",
-                "--client-name=audio-celular",
+                "--client-name=sofadeck",
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -504,7 +606,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-p", "--port", type=int, default=8765)
+    parser.add_argument("--new-pin", action="store_true",
+                        help="make a new PIN; every paired phone has to pair again")
     args = parser.parse_args()
+    Handler.pairing = Pairing(new_pin=args.new_pin)
 
     if not shutil.which("parec"):
         sys.exit("parec não encontrado (pacote libpulse).")
@@ -517,9 +622,10 @@ def main():
     threading.Thread(target=icon_index, daemon=True).start()  # warm the cache
 
     url = f"http://{lan_ip()}:{args.port}"
-    print(f"\n  Abra no celular: {url}\n")
-    if shutil.which("qrencode"):
-        subprocess.run(["qrencode", "-t", "ANSIUTF8", "-m", "2", url])
+    print(f"\n  Abra no celular: {url}\n  PIN: {Handler.pairing.pin}\n")
+    if shutil.which("qrencode"):  # the QR code pairs the phone in one step
+        subprocess.run(["qrencode", "-t", "ANSIUTF8", "-m", "2",
+                        f"{url}/pair?pin={Handler.pairing.pin}"])
 
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     server.daemon_threads = True
