@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#111318">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<script src="/i18n.js"></script>
 <title>Controle</title>
 <style>
   :root {
@@ -56,6 +58,16 @@
     display: grid; place-items: center; padding: 0;
   }
   #dot { width: 9px; height: 9px; border-radius: 50%; background: var(--err); flex: none; }
+  .top button.sel { background: var(--accent); color: #111318; border-color: var(--accent); }
+  .top button[hidden] { display: none; }
+  #mode { width: auto; padding: 0 9px; font: 600 12px/1 system-ui, sans-serif; gap: 5px; display: flex; }
+  #mode svg { width: 16px; height: 16px; }
+  #msg {
+    position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 5; pointer-events: none;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px;
+    font: 400 14px/1.3 system-ui, sans-serif; color: var(--fg); text-align: center; max-width: 80vw;
+  }
+  #msg[hidden] { display: none; }
   #dot.ok { background: var(--ok); }
 
   /* each half: d-pad/face on top, analog stick lower and toward the middle */
@@ -115,6 +127,7 @@
 </head>
 <body>
 <div id="rotate">Gire o celular para a horizontal 📱↻</div>
+<div id="msg" hidden></div>
 
 <div id="pad">
   <div class="sh">
@@ -124,6 +137,8 @@
   <div class="top">
     <span id="dot"></span>
     <a href="/" aria-label="Voltar ao PC"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(270deg)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></a>
+    <button id="mode" aria-label="Modo do controle" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.7 6.3a2.6 2.6 0 0 0 4.6 2l1.9-2.4h7l1.9 2.4a2.6 2.6 0 0 0 4.6-2l-.7-6.3A4 4 0 0 0 17.3 5z"/></svg><span id="modev">Teclas</span></button>
+    <button id="tilt" aria-label="Volante: incline o celular" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.5 10h6.5M14 10h6.5M12 14v7"/></svg></button>
     <button id="fs" aria-label="Tela cheia"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   </div>
   <div class="sh r">
@@ -166,7 +181,7 @@
 <script>
 const SYS = location.pathname.includes('snes') ? 'snes' : 'ps2';
 document.body.classList.add(SYS);
-document.title = SYS === 'snes' ? 'Controle SNES' : 'Controle PS2';
+document.title = t(SYS === 'snes' ? 'Controle SNES' : 'Controle PS2');
 
 // Same physical positions on both pads, so the key bindings match:
 // top = j, left = l, right = k, bottom = h.
@@ -187,21 +202,66 @@ if (SYS === 'snes') {
 }
 
 /* ---------------- connection ---------------- */
-let ws;
+const $ = (id) => document.getElementById(id);
+let ws, msgT;
 const send = (m) => { if (ws?.readyState === 1) ws.send(m); };
-function connect() {
-  ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { document.getElementById('dot').classList.add('ok'); held.clear(); };
-  ws.onclose = () => { document.getElementById('dot').classList.remove('ok'); setTimeout(connect, 1000); };
+function say(text, ms = 2200) {
+  $('msg').textContent = text; $('msg').hidden = false;
+  clearTimeout(msgT); msgT = setTimeout(() => ($('msg').hidden = true), ms);
 }
-connect();
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => {
+    $('dot').classList.add('ok'); held.clear(); sticks.clear();
+    if (mode === 'pad') send('pad on');
+  };
+  ws.onmessage = (e) => {
+    const [what, n] = String(e.data).split(' ');
+    if (what === 'player') { player = +n; paintMode(); say(t('Você é o jogador {0}', n)); }
+    if (what === 'pad-error') { mode = 'keys'; paintMode(); say(t('O PC não deixou criar o controle virtual (veja o README)'), 4000); }
+  };
+  ws.onclose = () => { $('dot').classList.remove('ok'); setTimeout(connect, 1000); };
+}
+
+/* ---------------- mode: keyboard keys or a virtual Xbox pad ----------------
+   "keys" presses keyboard keys (map them in the emulator); "pad" makes this
+   phone a real gamepad on the PC (one player per phone), with analog sticks. */
+const PAD_NAME = {
+  Up: 'up', Down: 'down', Left: 'left', Right: 'right', h: 'a', k: 'b', l: 'x', j: 'y',
+  i: 'l1', o: 'r1', u: 'l2', p: 'r2', n: 'l3', m: 'r3', BackSpace: 'select', Return: 'start',
+};
+let mode = 'keys', player = 0;
+try { mode = localStorage.getItem('sofadeck.padmode') === 'pad' ? 'pad' : 'keys'; } catch {}
+function paintMode() {
+  $('modev').textContent = mode === 'pad' ? (player ? t('J{0}', player) : t('Controle')) : t('Teclas');
+  $('mode').classList.toggle('sel', mode === 'pad');
+  $('tilt').hidden = mode !== 'pad';
+  if (mode !== 'pad') setTilt(false);
+}
+$('mode').onclick = () => {
+  setKeys(new Set());
+  if (mode === 'pad') { send('pad off'); mode = 'keys'; player = 0; say(t('Modo teclas: aperta as teclas do teclado (para emuladores)')); }
+  else { mode = 'pad'; send('pad on'); say(t('Modo controle: o PC vê um controle de Xbox')); }
+  try { localStorage.setItem('sofadeck.padmode', mode); } catch {}
+  paintMode();
+};
+fetch('/caps', { cache: 'no-store' }).then((r) => r.json()).then((c) => {
+  if (c.uinput) $('mode').hidden = false;
+  else if (mode === 'pad') mode = 'keys';
+  paintMode();
+  connect();
+}).catch(() => { mode = 'keys'; paintMode(); connect(); });
 
 /* ---------------- key state ---------------- */
 const held = new Set();
 const buzz = () => navigator.vibrate?.(12);
+function press(k, down) {
+  if (mode === 'pad') { if (PAD_NAME[k]) send(`pb ${PAD_NAME[k]} ${down ? 1 : 0}`); }
+  else send(`${down ? 'gd' : 'gu'} ${k}`);
+}
 function setKeys(want) {
-  for (const k of held) if (!want.has(k)) { held.delete(k); send(`gu ${k}`); }
-  for (const k of want) if (!held.has(k)) { held.add(k); send(`gd ${k}`); buzz(); }
+  for (const k of held) if (!want.has(k)) { held.delete(k); press(k, false); }
+  for (const k of want) if (!held.has(k)) { held.add(k); press(k, true); buzz(); }
   for (const el of document.querySelectorAll('[data-k]')) el.classList.toggle('on', el.dataset.k.split(' ').every((k) => want.has(k)));
 }
 
@@ -211,6 +271,13 @@ function setKeys(want) {
    Sticks: a finger that starts on a stick stays bound to it until lifted. */
 const stickTouch = new Map();   // touch id -> {el, cx, cy, keys}
 const DEAD = 0.35;
+const sticks = new Map();       // "lx" -> last value sent (pad mode)
+let tiltX = null;               // steering from the gyroscope, -1..1
+
+function axis(name, v) {
+  const q = Math.round(Math.max(-1, Math.min(1, v)) * 50) * 20;   // -1000..1000 in steps of 20
+  if (sticks.get(name) !== q) { sticks.set(name, q); send(`pa ${name} ${q}`); }
+}
 
 function stickKeys(s, x, y) {
   const r = s.el.offsetWidth / 2;
@@ -218,6 +285,14 @@ function stickKeys(s, x, y) {
   const len = Math.hypot(dx, dy);
   if (len > 1) { dx /= len; dy /= len; }
   s.el.querySelector('.knob').style.transform = `translate(calc(-50% + ${dx * r * 0.6}px), calc(-50% + ${dy * r * 0.6}px))`;
+  if (mode === 'pad') {   // real analog values; a small dead zone near the middle
+    const k = len < 0.08 ? 0 : 1;
+    const side = s.keys[0] === 'w' ? 'l' : 'r';
+    s.axes = side;
+    if (!(side === 'l' && tiltX !== null)) axis(side + 'x', dx * k);
+    axis(side + 'y', dy * k);
+    return [];
+  }
   const [up, left, down, right] = s.keys;
   const out = [];
   if (len < DEAD) return out;
@@ -253,6 +328,7 @@ function update(e) {
     if (!alive.has(id)) {
       s.el.classList.remove('on');
       s.el.querySelector('.knob').style.transform = '';
+      if (s.axes) { if (!(s.axes === 'l' && tiltX !== null)) axis(s.axes + 'x', 0); axis(s.axes + 'y', 0); }
       stickTouch.delete(id);
     }
   }
@@ -266,7 +342,37 @@ for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
   }, { passive: false });
 }
 // Release everything if the page is hidden mid-press.
-document.addEventListener('visibilitychange', () => { if (document.hidden) setKeys(new Set()); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  setKeys(new Set());
+  for (const a of sticks.keys()) axis(a, 0);
+});
+
+/* ---------------- tilt steering (pad mode) ----------------
+   Hold the phone like a wheel: turning it moves the left stick sideways.
+   The angle when it is switched on counts as "straight". */
+let tiltRest = null;
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null) return;
+  const ang = Math.atan2(g.y, g.x) * 180 / Math.PI;
+  if (tiltRest === null) tiltRest = ang;
+  let d = ang - tiltRest;
+  if (d > 180) d -= 360; else if (d < -180) d += 360;
+  const flip = (screen.orientation?.angle ?? 90) === 270 ? -1 : 1;
+  tiltX = Math.max(-1, Math.min(1, (flip * d) / 40));
+  axis('lx', Math.abs(tiltX) < 0.05 ? 0 : tiltX);
+}
+async function setTilt(on) {
+  if (on && typeof DeviceMotionEvent?.requestPermission === 'function') {
+    try { if (await DeviceMotionEvent.requestPermission() !== 'granted') on = false; } catch { on = false; }
+  }
+  if (on && !window.isSecureContext) { say(t('O volante precisa da página em HTTPS')); on = false; }
+  $('tilt').classList.toggle('sel', on);
+  if (on) { tiltRest = null; tiltX = 0; addEventListener('devicemotion', onMotion); say(t('Volante ligado: segure reto e incline para virar')); }
+  else if (tiltX !== null) { removeEventListener('devicemotion', onMotion); tiltX = null; axis('lx', 0); }
+}
+$('tilt').onclick = () => setTilt(tiltX === null);
 
 /* ---------------- embedded in the main page ---------------- */
 const embedded = window.parent !== window;

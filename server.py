@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Turn a phone into a speaker and touchpad for this PC, over the local network.
+"""Turn a phone into a speaker, touchpad, keyboard and gamepad for this PC,
+over the local network.
 
 Audio: captures the default sink's monitor with `parec` (PipeWire/PulseAudio)
-and sends raw 16-bit PCM over a long-lived HTTP response.
+and sends raw 16-bit PCM, or Opus when ffmpeg is installed, over a long-lived
+HTTPS response. The phone's microphone comes back as a PulseAudio source.
 
-Control: a WebSocket at /ws, open to clients on the local network only,
-receives touchpad gestures and injects them into X11 through XTest.
+Control: a WebSocket at /ws, open to paired clients on the local network only,
+receives touchpad gestures and keys and injects them through XTest (X11) or
+uinput (Wayland); each phone can also become a virtual Xbox 360 pad.
 """
 
 import argparse
 import base64
 import ctypes
 import ctypes.util
+import email.parser
+import email.policy
+import fcntl
 import hashlib
 import hmac
 import ipaddress
@@ -21,6 +27,7 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import struct
 import subprocess
 import sys
@@ -43,6 +50,8 @@ ALLOWED_KEYS = {
     "F5", "F11", "super",
     "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute",
     "alt+Tab", "alt+F4", "ctrl+w", "ctrl+t", "ctrl+l", "ctrl+c", "ctrl+v",
+    "alt+Left", "alt+Right", "ctrl+shift+t", "ctrl+Tab", "ctrl+shift+Tab", "f", "m",
+    "XF86AudioPlay", "XF86AudioNext", "XF86AudioPrev",
 }
 
 # Keys the gamepad pages may hold down (matching the emulator bindings).
@@ -95,6 +104,54 @@ class Pairing:
             if name == COOKIE and hmac.compare_digest(value.encode(), self.token.encode()):
                 return True
         return False
+
+
+# ----------------------------------------------------------------- tls ----
+# Browsers only allow installing the page as an app, sharing to it, the
+# microphone, the gyroscope, the clipboard and Opus decoding on HTTPS. A LAN
+# address can't get a public certificate, so a self-signed one is made once
+# (the phone shows a warning the first time). Plain HTTP on the same port is
+# redirected to HTTPS.
+def ensure_cert(ip: str) -> tuple[Path, Path] | None:
+    cert, key, meta = CONF_DIR / "cert.pem", CONF_DIR / "key.pem", CONF_DIR / "cert.json"
+    try:
+        ips = json.loads(meta.read_text())["ips"] if meta.exists() else []
+    except (ValueError, KeyError):
+        ips = []
+    if cert.exists() and key.exists() and ip in ips:
+        return cert, key
+    if not shutil.which("openssl"):
+        return None
+    ips = sorted({*ips, ip, "127.0.0.1"})
+    san = ",".join(["DNS:localhost", *(f"IP:{a}" for a in ips)])
+    CONF_DIR.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+                        "-nodes", "-days", "3650", "-subj", "/CN=sofadeck", "-addext", f"subjectAltName={san}",
+                        "-keyout", str(key), "-out", str(cert)],
+                       capture_output=True, check=False)
+    if r.returncode:
+        return None
+    key.chmod(0o600)
+    meta.write_text(json.dumps({"ips": ips}))
+    return cert, key
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    tls: ssl.SSLContext | None = None
+
+    def finish_request(self, request, client_address):
+        # Runs in the request's own thread, so a slow client doesn't block others.
+        if self.tls:
+            request.settimeout(10)
+            try:
+                first = request.recv(1, socket.MSG_PEEK)
+                if first == b"\x16":  # TLS ClientHello
+                    request = self.tls.wrap_socket(request, server_side=True)
+            except (OSError, ssl.SSLError):
+                return
+            request.settimeout(None)
+        self.RequestHandlerClass(request, client_address, self)
 
 
 # --------------------------------------------------------------- power ----
@@ -425,6 +482,434 @@ def describe(wid: str) -> dict:
     cls = prop("WM_CLASS")
     return {"title": title, "app": cls[-1] if cls else ""}
 
+# -------------------------------------------------------------- uinput ----
+# Virtual input devices through /dev/uinput (no dependencies: ioctl + struct).
+# Used for real gamepads (one per phone, seen by games as an Xbox 360 pad) and
+# for the mouse and keyboard on Wayland, where XTest doesn't exist.
+EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
+REL_X, REL_Y, REL_HWHEEL, REL_WHEEL = 0, 1, 6, 8
+UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045566, 0x40045567
+UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502
+ABS_CNT = 64
+
+
+def uinput_ok() -> bool:
+    return os.access("/dev/uinput", os.W_OK)
+
+
+class UInputDevice:
+    def __init__(self, name: str, keys=(), rel=(), axes: dict | None = None,
+                 vendor=0x1209, product=0x5d0c, version=1, bustype=0x06):
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        self.lock = threading.Lock()
+        axes = axes or {}
+        if keys:
+            fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
+            for k in keys:
+                fcntl.ioctl(self.fd, UI_SET_KEYBIT, k)
+        if rel:
+            fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_REL)
+            for r in rel:
+                fcntl.ioctl(self.fd, UI_SET_RELBIT, r)
+        absmax, absmin, absfuzz, absflat = ([0] * ABS_CNT for _ in range(4))
+        if axes:
+            fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_ABS)
+            for code, (lo, hi, fuzz, flat) in axes.items():
+                fcntl.ioctl(self.fd, UI_SET_ABSBIT, code)
+                absmin[code], absmax[code], absfuzz[code], absflat[code] = lo, hi, fuzz, flat
+        # struct uinput_user_dev: name[80], input_id (4 x u16), ff_effects_max, 4 x abs[64]
+        dev = struct.pack(f"80sHHHHi{ABS_CNT * 4}i", name.encode()[:79], bustype, vendor, product,
+                          version, 0, *absmax, *absmin, *absfuzz, *absflat)
+        os.write(self.fd, dev)
+        fcntl.ioctl(self.fd, UI_DEV_CREATE)
+        time.sleep(0.05)  # let udev and the compositor notice the device
+
+    def emit(self, events, sync=True):
+        now = time.time()
+        sec, usec = int(now), int((now % 1) * 1e6)
+        data = b"".join(struct.pack("llHHi", sec, usec, t, c, v) for t, c, v in events)
+        if sync:
+            data += struct.pack("llHHi", sec, usec, EV_SYN, 0, 0)
+        with self.lock:
+            try:
+                os.write(self.fd, data)
+            except OSError:
+                pass
+
+    def close(self):
+        with self.lock:
+            if self.fd is not None:
+                try:
+                    fcntl.ioctl(self.fd, UI_DEV_DESTROY)
+                finally:
+                    os.close(self.fd)
+                    self.fd = None
+
+
+# Xbox 360 pad as the kernel's xpad driver reports it, so SDL, Steam and
+# emulators recognise it without any mapping. Note xpad's quirk: the left
+# face button (X) is BTN_X (0x133) and the top one (Y) is BTN_Y (0x134).
+PAD_BUTTONS = {
+    "a": 0x130, "b": 0x131, "x": 0x133, "y": 0x134, "l1": 0x136, "r1": 0x137,
+    "select": 0x13a, "start": 0x13b, "home": 0x13c, "l3": 0x13d, "r3": 0x13e,
+}
+ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_HAT0X, ABS_HAT0Y = 0, 1, 2, 3, 4, 5, 0x10, 0x11
+PAD_STICKS = {"lx": ABS_X, "ly": ABS_Y, "rx": ABS_RX, "ry": ABS_RY}
+
+
+class VirtualPad:
+    """One Xbox 360 pad per phone. Sticks come in as -1000..1000."""
+    slots: set[int] = set()
+    slots_lock = threading.Lock()
+
+    def __init__(self):
+        with self.slots_lock:
+            self.player = next(i for i in range(1, 99) if i not in self.slots)
+            self.slots.add(self.player)
+        stick, trig, hat = (-32768, 32767, 16, 128), (0, 255, 0, 0), (-1, 1, 0, 0)
+        try:
+            self.dev = UInputDevice(
+                "Microsoft X-Box 360 pad", keys=PAD_BUTTONS.values(),
+                axes={ABS_X: stick, ABS_Y: stick, ABS_RX: stick, ABS_RY: stick,
+                      ABS_Z: trig, ABS_RZ: trig, ABS_HAT0X: hat, ABS_HAT0Y: hat},
+                vendor=0x045e, product=0x028e, version=0x110, bustype=0x03)
+        except OSError:
+            self.release_slot()
+            raise
+        self.dpad = {"up": 0, "down": 0, "left": 0, "right": 0}
+
+    def button(self, name: str, down: bool):
+        if name in PAD_BUTTONS:
+            self.dev.emit([(EV_KEY, PAD_BUTTONS[name], int(down))])
+        elif name in ("l2", "r2"):
+            self.dev.emit([(EV_ABS, ABS_Z if name == "l2" else ABS_RZ, 255 if down else 0)])
+        elif name in self.dpad:
+            self.dpad[name] = int(down)
+            d = self.dpad
+            self.dev.emit([(EV_ABS, ABS_HAT0X, d["right"] - d["left"]),
+                           (EV_ABS, ABS_HAT0Y, d["down"] - d["up"])])
+
+    def stick(self, axis: str, value: int):
+        if axis in PAD_STICKS:
+            v = max(-1000, min(1000, value))
+            self.dev.emit([(EV_ABS, PAD_STICKS[axis], v * 32767 // 1000)])
+
+    def release_slot(self):
+        with self.slots_lock:
+            self.slots.discard(self.player)
+
+    def close(self):
+        self.dev.close()
+        self.release_slot()
+
+
+# Linux key codes for every key name the pages may send.
+EVDEV_KEYS = {
+    "Escape": 1, "BackSpace": 14, "Tab": 15, "Return": 28, "space": 57, "Delete": 111,
+    "Up": 103, "Down": 108, "Left": 105, "Right": 106, "Home": 102, "End": 107,
+    "Prior": 104, "Next": 109, "F5": 63, "F11": 87, "super": 125,
+    "XF86AudioMute": 113, "XF86AudioLowerVolume": 114, "XF86AudioRaiseVolume": 115,
+    "XF86AudioNext": 163, "XF86AudioPlay": 164, "XF86AudioPrev": 165,
+    "ctrl": 29, "shift": 42, "alt": 56,
+    "minus": 12, "equal": 13, "bracketleft": 26, "bracketright": 27, "semicolon": 39,
+    "apostrophe": 40, "grave": 41, "backslash": 43, "comma": 51, "period": 52, "slash": 53,
+}
+EVDEV_KEYS.update(zip("qwertyuiop", range(16, 26)))
+EVDEV_KEYS.update(zip("asdfghjkl", range(30, 39)))
+EVDEV_KEYS.update(zip("zxcvbnm", range(44, 51)))
+EVDEV_KEYS.update(zip("1234567890", range(2, 12)))
+# US layout, for typing text where no typing tool exists.
+US_SHIFTED = dict(zip('!@#$%^&*()_+{}:"~|<>?', "1234567890-=[];'`\\,./"))
+US_CHARS = {"-": "minus", "=": "equal", "[": "bracketleft", "]": "bracketright", ";": "semicolon",
+            "'": "apostrophe", "`": "grave", "\\": "backslash", ",": "comma", ".": "period",
+            "/": "slash", " ": "space", "\n": "Return"}
+
+
+class UInputDesktop:
+    """Mouse and keyboard through uinput (Wayland, or X11 without XTest)."""
+    BTN = {1: 0x110, 2: 0x112, 3: 0x111}  # left, middle, right
+
+    def __init__(self):
+        self.dev = UInputDevice("sofadeck mouse and keyboard", keys=[*self.BTN.values(), *EVDEV_KEYS.values()],
+                                rel=[REL_X, REL_Y, REL_WHEEL, REL_HWHEEL])
+        self.pads = 0
+
+    def pad_start(self):
+        pass
+
+    def pad_stop(self):
+        pass
+
+    def move(self, dx: int, dy: int):
+        self.dev.emit([(EV_REL, REL_X, dx), (EV_REL, REL_Y, dy)])
+
+    def button(self, btn: int, down: bool):
+        if btn in self.BTN:
+            self.dev.emit([(EV_KEY, self.BTN[btn], int(down))])
+        elif down and btn in (4, 5, 6, 7):   # wheel "buttons", as in X11
+            rel = REL_WHEEL if btn in (4, 5) else REL_HWHEEL
+            self.dev.emit([(EV_REL, rel, 1 if btn in (4, 7) else -1)])
+
+    def click(self, btn: int, times: int = 1):
+        for _ in range(times):
+            self.button(btn, True)
+            self.button(btn, False)
+
+    def key_event(self, name: str, down: bool):
+        if name in EVDEV_KEYS:
+            self.dev.emit([(EV_KEY, EVDEV_KEYS[name], int(down))])
+
+    def key(self, combo: str):
+        names = combo.split("+")
+        for n in names:
+            self.key_event(n, True)
+        for n in reversed(names):
+            self.key_event(n, False)
+
+    def type_text(self, text: str):
+        if shutil.which("wtype"):
+            subprocess.run(["wtype", "--", text], check=False)
+            return
+        for ch in text:
+            low = US_SHIFTED.get(ch, ch.lower() if ch.isupper() else ch)
+            name = US_CHARS.get(low, low)
+            if name not in EVDEV_KEYS:
+                continue
+            self.key(f"shift+{name}" if ch in US_SHIFTED or ch.isupper() else name)
+            time.sleep(0.004)
+
+
+# ----------------------------------------------------------- clipboard ----
+def clipboard_get() -> str:
+    for cmd in (["wl-paste", "-n"], ["xclip", "-o", "-selection", "clipboard"], ["xsel", "-bo"]):
+        if shutil.which(cmd[0]):
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=2, check=False)
+            except subprocess.TimeoutExpired:
+                continue
+            if r.returncode == 0:
+                return r.stdout.decode("utf-8", "replace")[:100_000]
+    return ""
+
+
+def clipboard_set(text: str) -> bool:
+    wayland = os.environ.get("WAYLAND_DISPLAY")
+    for cmd in ((["wl-copy"] if wayland else []), ["xclip", "-i", "-selection", "clipboard"], ["xsel", "-bi"]):
+        if cmd and shutil.which(cmd[0]):
+            try:  # these fork to keep owning the selection, so don't wait for them
+                subprocess.run(cmd, input=text.encode(), stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=2, check=False)
+                return True
+            except subprocess.TimeoutExpired:
+                return True
+    return False
+
+
+def notify(title: str, body: str = ""):
+    if shutil.which("notify-send"):
+        subprocess.Popen(["notify-send", "-a", "sofadeck", title, body], stderr=subprocess.DEVNULL)
+
+
+# --------------------------------------------------------------- share ----
+URL_RE = re.compile(r"https?://[^\s<>\"']+")
+
+
+def download_dir() -> Path:
+    d = None
+    if shutil.which("xdg-user-dir"):
+        out = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, check=False).stdout.strip()
+        d = Path(out) if out and out != str(Path.home()) else None
+    return (d or Path.home() / "Downloads") / "sofadeck"
+
+
+def save_upload(filename: str, data: bytes) -> Path:
+    name = re.sub(r"[^\w.\- ()\[\]]+", "_", Path(filename or "arquivo").name).strip(". ") or "arquivo"
+    folder = download_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    target, stem, ext, n = folder / name, Path(name).stem, Path(name).suffix, 1
+    while target.exists():
+        n += 1
+        target = folder / f"{stem} ({n}){ext}"
+    target.write_bytes(data)
+    return target
+
+
+def open_url(url: str):
+    if url.startswith(("http://", "https://")) and shutil.which("xdg-open"):
+        subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
+def handle_share(fields: dict[str, str], files: list[tuple[str, bytes]]) -> dict:
+    """What the phone shared or sent: links open on the PC, text goes to its
+    clipboard, files are saved to Downloads/sofadeck."""
+    saved = [save_upload(name, data) for name, data in files if data]
+    if saved:
+        notify(f"{len(saved)} arquivo(s) do celular", "\n".join(str(p) for p in saved))
+    text = " ".join(v for k in ("title", "text", "url") if (v := fields.get(k, "").strip()))
+    url = fields.get("url", "").strip()
+    if not url.startswith(("http://", "https://")):
+        m = URL_RE.search(text)
+        url = m.group(0) if m else ""
+    if url:
+        open_url(url)
+        notify("Link do celular", url)
+        return {"opened": url, "saved": [p.name for p in saved]}
+    if fields.get("text", "").strip():
+        clipboard_set(fields["text"])
+        notify("Texto do celular copiado", fields["text"][:200])
+        return {"copied": True, "saved": [p.name for p in saved]}
+    return {"saved": [p.name for p in saved]}
+
+
+# --------------------------------------------------------------- media ----
+MEDIA_FMT = "\t".join(["{{status}}", "{{playerName}}", "{{title}}", "{{artist}}",
+                       "{{mpris:length}}", "{{position}}", "{{mpris:artUrl}}"])
+
+
+def media_info() -> dict:
+    """What the active MPRIS player (Spotify, mpv, a browser tab...) is playing."""
+    if not shutil.which("playerctl"):
+        return {}
+    try:
+        r = subprocess.run(["playerctl", "metadata", "--format", MEDIA_FMT],
+                           capture_output=True, text=True, timeout=2, check=False)
+    except subprocess.TimeoutExpired:
+        return {}
+    parts = r.stdout.rstrip("\n").split("\t")
+    if r.returncode or len(parts) != 7 or parts[0] not in ("Playing", "Paused"):
+        return {}
+    status, player, title, artist, length, pos, art = parts
+    us = lambda v: int(v) / 1e6 if v.isdigit() else 0
+    return {"status": status.lower(), "player": player, "title": title, "artist": artist,
+            "length": us(length), "position": us(pos),
+            "art": "/art" if art.startswith("file://") else art if art.startswith("https://") else ""}
+
+
+def media_art() -> Path | None:
+    """The current track's local cover (only that file can be served)."""
+    if not shutil.which("playerctl"):
+        return None
+    r = subprocess.run(["playerctl", "metadata", "mpris:artUrl"], capture_output=True, text=True, check=False)
+    url = r.stdout.strip()
+    if not url.startswith("file://"):
+        return None
+    from urllib.parse import unquote
+    path = Path(unquote(url[7:]))
+    return path if path.is_file() and path.suffix.lower() in ICON_EXT else None
+
+
+def media_command(arg: str):
+    if not shutil.which("playerctl"):
+        return
+    cmd, _, val = arg.partition(" ")
+    if cmd in ("play-pause", "next", "previous"):
+        subprocess.run(["playerctl", cmd], check=False)
+    elif cmd == "seek" and re.fullmatch(r"\d+(\.\d+)?", val):
+        subprocess.run(["playerctl", "position", val], check=False)
+
+
+# -------------------------------------------------------------- buttons ----
+def custom_buttons() -> list[dict]:
+    """The user's own buttons, from ~/.config/sofadeck/buttons.json:
+    [{"label": "Salvar", "keys": "ctrl+s"}, {"label": "Print", "run": ["flameshot", "gui"]}]"""
+    try:
+        items = json.loads((CONF_DIR / "buttons.json").read_text())
+    except (OSError, ValueError):
+        return []
+    return [b for b in items if isinstance(b, dict) and b.get("label") and (b.get("keys") or b.get("run"))]
+
+
+def run_custom(index: int, xinput):
+    buttons = custom_buttons()
+    if not 0 <= index < len(buttons):
+        return
+    b = buttons[index]
+    if b.get("keys") and xinput:
+        xinput.key(str(b["keys"]))
+    elif isinstance(b.get("run"), list) and b["run"]:
+        subprocess.Popen([str(a) for a in b["run"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
+# ----------------------------------------------------------------- mic ----
+class PhoneMic:
+    """A PulseAudio/PipeWire source fed by the phone's microphone (s16le,
+    48 kHz, mono). It becomes the default source while the phone sends audio."""
+    lock = threading.Lock()
+    NAME = "sofadeck_mic"
+
+    def __init__(self):
+        if not self.lock.acquire(blocking=False):
+            raise RuntimeError("busy")
+        try:
+            rt = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
+            self.fifo = rt / f"sofadeck-mic-{os.getpid()}"
+            self.fifo.unlink(missing_ok=True)
+            os.mkfifo(self.fifo, 0o600)
+            self.prev = subprocess.run(["pactl", "get-default-source"], capture_output=True,
+                                       text=True, check=False).stdout.strip()
+            r = subprocess.run(["pactl", "load-module", "module-pipe-source", f"source_name={self.NAME}",
+                                f"file={self.fifo}", "format=s16le", "rate=48000", "channels=1",
+                                'source_properties=device.description="Microfone do celular"'],
+                               capture_output=True, text=True, check=False)
+            self.module = r.stdout.strip()
+            if r.returncode or not self.module.isdigit():
+                raise RuntimeError(r.stderr.strip() or "module-pipe-source failed")
+            self.fd = os.open(self.fifo, os.O_WRONLY | os.O_NONBLOCK)
+            subprocess.run(["pactl", "set-default-source", self.NAME], check=False)
+        except Exception:
+            self.cleanup()
+            raise
+
+    def write(self, data: bytes):
+        try:
+            os.write(self.fd, data)
+        except BlockingIOError:
+            pass  # nobody is recording: drop it instead of piling up delay
+
+    def cleanup(self):
+        if getattr(self, "fd", None) is not None:
+            os.close(self.fd)
+            self.fd = None
+        if getattr(self, "module", "").isdigit():
+            now = subprocess.run(["pactl", "get-default-source"], capture_output=True, text=True,
+                                 check=False).stdout.strip()
+            if now == self.NAME and self.prev and self.prev != self.NAME:
+                subprocess.run(["pactl", "set-default-source", self.prev], check=False)
+            subprocess.run(["pactl", "unload-module", self.module], check=False)
+            self.module = ""
+        if getattr(self, "fifo", None):
+            self.fifo.unlink(missing_ok=True)
+        if self.lock.locked():
+            self.lock.release()
+
+
+# ---------------------------------------------------------------- opus ----
+def opus_ok() -> bool:
+    if not shutil.which("ffmpeg"):
+        return False
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, check=False)
+    return "libopus" in r.stdout
+
+
+def ogg_packets(f):
+    """Yield the packets of an Ogg stream read from file f."""
+    partial = b""
+    while True:
+        head = f.read(27)
+        if len(head) < 27 or head[:4] != b"OggS":
+            return
+        lacing = f.read(head[26])
+        body = f.read(sum(lacing))
+        pos = 0
+        for n in lacing:
+            partial += body[pos:pos + n]
+            pos += n
+            if n < 255:
+                yield partial
+                partial = b""
+
 
 def lan_ip() -> str:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -537,8 +1022,9 @@ class X11Input:
         subprocess.run(["xdotool", "type", "--delay", "8", "--", text], check=False)
 
 
-def ws_frames(rfile):
-    """Yield text payloads from a client WebSocket until it closes."""
+def ws_frames(rfile, binary=False):
+    """Yield payloads from a client WebSocket until it closes: text frames as
+    str, and binary frames as bytes when binary is set."""
     while True:
         head = rfile.read(2)
         if len(head) < 2:
@@ -556,6 +1042,20 @@ def ws_frames(rfile):
             return
         if opcode == 0x1:
             yield data.decode("utf-8", "replace")
+        elif opcode == 0x2 and binary:
+            yield bytes(data)
+
+
+def ws_frame(payload: bytes, opcode=0x1) -> bytes:
+    n = len(payload)
+    head = bytes([0x80 | opcode])
+    if n < 126:
+        head += bytes([n])
+    elif n < 65536:
+        head += bytes([126]) + struct.pack(">H", n)
+    else:
+        head += bytes([127]) + struct.pack(">Q", n)
+    return head + payload
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -592,8 +1092,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(json.dumps({"ok": False, "reason": result}).encode(), "application/json")
             return
         self.send_response(303 if redirect else 200)
+        secure = "; Secure" if self.is_tls() else ""
         self.send_header("Set-Cookie", f"{COOKIE}={self.pairing.token}; Max-Age=31536000; "
-                                       "Path=/; HttpOnly; SameSite=Strict")
+                                       f"Path=/; HttpOnly; SameSite=Strict{secure}")
         if redirect:
             self.send_header("Location", "/")
             self.end_headers()
@@ -615,7 +1116,42 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    def is_tls(self) -> bool:
+        return isinstance(self.connection, ssl.SSLSocket)
+
+    def to_https(self) -> bool:
+        """On a TLS server, send plain-HTTP visitors to the HTTPS address."""
+        if not self.server.tls or self.is_tls():
+            return False
+        host = self.headers.get("Host") or f"{lan_ip()}:{self.server.server_port}"
+        self.send_response(301)
+        self.send_header("Location", f"https://{host}{self.path}")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
+    def same_origin(self) -> bool:
+        """WebSockets ignore SameSite cookies, so check the page's origin."""
+        origin = urlparse(self.headers.get("Origin") or "")
+        if origin.netloc and origin.netloc == self.headers.get("Host"):
+            return True
+        self.send_error(403)
+        return False
+
+    STATIC = {  # path -> (file, content type, cache)
+        "/pair.js": ("pair.js", "text/javascript; charset=utf-8", "no-cache"),
+        "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8", "no-cache"),
+        "/sw.js": ("sw.js", "text/javascript; charset=utf-8", "no-cache"),
+        "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json", "no-cache"),
+        "/icons/icon-192.png": ("icons/icon-192.png", "image/png", "max-age=86400"),
+        "/icons/icon-512.png": ("icons/icon-512.png", "image/png", "max-age=86400"),
+        "/icons/maskable-512.png": ("icons/maskable-512.png", "image/png", "max-age=86400"),
+        "/icons/icon.svg": ("icons/icon.svg", "image/svg+xml", "max-age=86400"),
+    }
+
     def do_GET(self):
+        if self.to_https():
+            return
         url = urlparse(self.path)
         page = {"/": "index.html", "/index.html": "index.html",
                 "/ps2": "gamepad.html", "/snes": "gamepad.html"}.get(url.path)
@@ -623,8 +1159,33 @@ class Handler(BaseHTTPRequestHandler):
             html = (HERE / page).read_bytes().replace(
                 b"</body>", b'<script src="/pair.js"></script>\n</body>', 1)
             self.reply(html, "text/html; charset=utf-8")
-        elif url.path == "/pair.js":
-            self.reply((HERE / "pair.js").read_bytes(), "text/javascript; charset=utf-8")
+        elif url.path in self.STATIC:
+            name, ctype, cache = self.STATIC[url.path]
+            self.reply((HERE / name).read_bytes(), ctype, cache)
+        elif url.path == "/caps":
+            if self.paired():
+                self.reply(json.dumps(self.caps()).encode(), "application/json")
+        elif url.path == "/state":  # polled by the main page
+            if self.paired():
+                win = describe(w) if (w := active_window()) else {}
+                state = {**pc_volume(), "window": win, "media": media_info()}
+                self.reply(json.dumps(state).encode(), "application/json")
+        elif url.path == "/art":
+            if self.paired():
+                art = media_art()
+                if not art:
+                    self.send_error(404)
+                    return
+                ctype = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp"}.get(
+                    art.suffix.lower(), "image/jpeg")
+                self.reply(art.read_bytes(), ctype)
+        elif url.path == "/clipboard":
+            if self.paired():
+                self.reply(json.dumps({"text": clipboard_get()}).encode(), "application/json")
+        elif url.path == "/buttons":
+            if self.paired():
+                items = [{"label": str(b["label"])[:40]} for b in custom_buttons()]
+                self.reply(json.dumps(items).encode(), "application/json")
         elif url.path == "/paired":
             if self.paired():
                 self.reply(b"{}", "application/json")
@@ -666,30 +1227,71 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(path.read_bytes(), ctype, "max-age=86400")
         elif url.path == "/stream":
             if self.paired():
-                self.stream()
+                self.stream(opus=parse_qs(url.query).get("codec") == ["opus"] and self.opus)
         elif url.path == "/ws":
             if not self.xinput:
                 self.send_error(403)
-            elif self.paired():
+            elif self.paired() and self.same_origin():
                 self.websocket()
+        elif url.path == "/mic":
+            if self.paired() and self.same_origin():
+                self.mic()
         else:
             self.send_error(404)
 
+    opus = False
+
+    def caps(self) -> dict:
+        return {"tls": self.is_tls(), "uinput": uinput_ok(), "opus": self.opus,
+                "media": bool(shutil.which("playerctl")), "mic": bool(shutil.which("pactl")),
+                "clipboard": any(shutil.which(c) for c in ("xclip", "xsel", "wl-copy")),
+                "window": bool(shutil.which("xprop")), "bspwm": bool(shutil.which("bspc"))}
+
+    MAX_UPLOAD = 512 * 1024 * 1024
+
     def do_POST(self):
-        if urlparse(self.path).path != "/pair" or not self.lan_only():
-            self.send_error(404)
+        if self.to_https():
             return
-        length = min(int(self.headers.get("Content-Length") or 0), 64)
-        self.pair(self.rfile.read(length).decode("utf-8", "replace"), redirect=False)
+        path = urlparse(self.path).path
+        if path == "/pair" and self.lan_only():
+            length = min(int(self.headers.get("Content-Length") or 0), 64)
+            self.pair(self.rfile.read(length).decode("utf-8", "replace"), redirect=False)
+        elif path == "/upload":
+            if self.paired() and self.same_origin():
+                self.upload()
+        else:
+            self.send_error(404)
+
+    def upload(self):
+        """Files, links and text from the share sheet or the send button."""
+        length = int(self.headers.get("Content-Length") or 0)
+        ctype = self.headers.get("Content-Type", "")
+        if not 0 < length <= self.MAX_UPLOAD or not ctype.startswith("multipart/form-data"):
+            self.send_error(413 if length > self.MAX_UPLOAD else 400)
+            return
+        body = self.rfile.read(length)
+        msg = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
+            b"Content-Type: " + ctype.encode() + b"\r\n\r\n" + body)
+        fields, files = {}, []
+        for part in msg.iter_parts() if msg.is_multipart() else []:
+            name = part.get_param("name", header="content-disposition") or ""
+            data = part.get_payload(decode=True) or b""
+            if part.get_filename() is not None:
+                files.append((part.get_filename(), data))
+            elif name in ("title", "text", "url"):
+                fields[name] = data.decode("utf-8", "replace")[:10_000]
+        print(f"* recebido do celular: {len(files)} arquivo(s), campos {sorted(fields)}")
+        self.reply(json.dumps(handle_share(fields, files)).encode(), "application/json")
 
     # --- audio --------------------------------------------------------------
-    def stream(self):
+    def stream(self, opus=False):
         self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Sample-Rate", str(RATE))
         self.send_header("X-Channels", str(CHANNELS))
+        self.send_header("X-Codec", "opus" if opus else "pcm")
         self.end_headers()
 
         proc = subprocess.Popen(
@@ -702,19 +1304,63 @@ class Handler(BaseHTTPRequestHandler):
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )
-        print(f"+ áudio: {self.client_address[0]}")
+        enc = None
+        if opus:  # 10 ms Opus packets, each sent as a 2-byte length + packet
+            enc = subprocess.Popen(
+                ["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", str(CHANNELS),
+                 "-i", "pipe:0", "-c:a", "libopus", "-b:a", "128k", "-application", "lowdelay",
+                 "-frame_duration", "10", "-flush_packets", "1", "-page_duration", "10000",
+                 "-f", "ogg", "pipe:1"],
+                stdin=proc.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            proc.stdout.close()
+        print(f"+ áudio ({'opus' if opus else 'pcm'}): {self.client_address[0]}")
         try:
-            while chunk := proc.stdout.read(CHUNK):
-                self.wfile.write(chunk)
-        except (BrokenPipeError, ConnectionResetError):
+            if enc:
+                for i, packet in enumerate(ogg_packets(enc.stdout)):
+                    if i >= 2:  # skip OpusHead and OpusTags
+                        self.wfile.write(struct.pack(">H", len(packet)) + packet)
+            else:
+                while chunk := proc.stdout.read(CHUNK):
+                    self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError, ssl.SSLError, OSError):
             pass
         finally:
-            proc.kill()
-            proc.wait()
+            for pr in (enc, proc):
+                if pr:
+                    pr.kill()
+                    pr.wait()
             print(f"- áudio: {self.client_address[0]}")
 
     # --- control ------------------------------------------------------------
-    def websocket(self):
+    def ws_send(self, text: str):
+        try:
+            self.wfile.write(ws_frame(text.encode()))
+            self.wfile.flush()
+        except OSError:
+            pass
+
+    def mic(self):
+        """Binary WebSocket with the phone's microphone (s16le, 48 kHz, mono)."""
+        self.ws_handshake()
+        try:
+            mic = PhoneMic()
+        except Exception as e:
+            print(f"! microfone: {e}")
+            self.ws_send("busy" if str(e) == "busy" else "error")
+            return
+        print(f"+ microfone: {self.client_address[0]}")
+        self.ws_send("ok")
+        try:
+            for data in ws_frames(self.rfile, binary=True):
+                if isinstance(data, bytes):
+                    mic.write(data)
+        except OSError:
+            pass
+        finally:
+            mic.cleanup()
+            print(f"- microfone: {self.client_address[0]}")
+
+    def ws_handshake(self):
         ws_key = self.headers.get("Sec-WebSocket-Key", "")
         accept = base64.b64encode(hashlib.sha1((ws_key + WS_GUID).encode()).digest()).decode()
         # Browsers require an HTTP/1.1 status line here; BaseHTTPRequestHandler
@@ -726,6 +1372,10 @@ class Handler(BaseHTTPRequestHandler):
         )
         self.wfile.flush()
         self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    def websocket(self):
+        self.ws_handshake()
+        self.vpad = None  # this phone's virtual Xbox pad, once it asks for one
         self.held = set()  # gamepad keys currently pressed by this client
         self.is_pad = False  # set on the first gamepad key from this client
         print(f"+ controle: {self.client_address[0]}")
@@ -746,6 +1396,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.xinput.key_event(key, False)
             if self.is_pad:
                 self.xinput.pad_stop()
+            if self.vpad:
+                self.vpad.close()
             print(f"- controle: {self.client_address[0]}")
 
     def handle_command(self, msg: str):
@@ -788,6 +1440,30 @@ class Handler(BaseHTTPRequestHandler):
                 launch_app(arg)
             elif cmd == "vol" and arg.isdigit():
                 set_pc_volume(int(arg))
+            elif cmd == "pad":  # "pad on" / "pad off": a virtual Xbox pad for this phone
+                if arg == "on" and not self.vpad:
+                    try:
+                        self.vpad = VirtualPad()
+                        self.ws_send(f"player {self.vpad.player}")
+                        print(f"+ controle virtual {self.vpad.player}: {self.client_address[0]}")
+                    except OSError as e:
+                        print(f"! controle virtual: {e}")
+                        self.ws_send("pad-error")
+                elif arg == "off" and self.vpad:
+                    self.vpad.close()
+                    self.vpad = None
+            elif cmd == "pb" and self.vpad:  # pad button: "pb a 1"
+                name, _, v = arg.partition(" ")
+                self.vpad.button(name, v == "1")
+            elif cmd == "pa" and self.vpad:  # pad stick: "pa lx -730"
+                axis, _, v = arg.partition(" ")
+                self.vpad.stick(axis, int(v))
+            elif cmd == "clip":
+                clipboard_set(arg[:100_000])
+            elif cmd == "media":
+                media_command(arg)
+            elif cmd == "btn" and arg.isdigit():
+                run_custom(int(arg), x)
             elif cmd == "power":
                 power(arg)
             elif cmd == "t" and arg:
@@ -796,32 +1472,58 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
+def pick_input(choice: str):
+    """XTest on X11; uinput on Wayland (or when asked, or when X11 fails)."""
+    wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland" or (
+        os.environ.get("WAYLAND_DISPLAY") and not os.environ.get("DISPLAY"))
+    order = {"x11": ["x11"], "uinput": ["uinput"]}.get(choice, ["uinput", "x11"] if wayland else ["x11", "uinput"])
+    errors = []
+    for kind in order:
+        try:
+            return X11Input() if kind == "x11" else UInputDesktop()
+        except Exception as e:
+            errors.append(f"{kind}: {e}")
+    print("aviso: controle do mouse desativado (" + "; ".join(errors) + ")")
+    if not uinput_ok():
+        print("  no Wayland, instale contrib/60-sofadeck-uinput.rules (veja o README)")
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-p", "--port", type=int, default=8765)
     parser.add_argument("--new-pin", action="store_true",
                         help="make a new PIN; every paired phone has to pair again")
+    parser.add_argument("--input", choices=["auto", "x11", "uinput"], default="auto",
+                        help="how to move the mouse and press keys (default: X11 XTest, uinput on Wayland)")
+    parser.add_argument("--no-tls", action="store_true",
+                        help="plain HTTP only (no app install, sharing, microphone, gyroscope)")
     args = parser.parse_args()
     Handler.pairing = Pairing(new_pin=args.new_pin)
 
     if not shutil.which("parec"):
         sys.exit("parec não encontrado (pacote libpulse).")
 
-    try:
-        Handler.xinput = X11Input()
-    except Exception as e:  # audio still works without control
-        print(f"aviso: controle do mouse desativado: {e}")
-
+    Handler.xinput = pick_input(args.input)
+    Handler.opus = opus_ok()
     threading.Thread(target=icon_index, daemon=True).start()  # warm the cache
 
-    url = f"http://{lan_ip()}:{args.port}"
-    print(f"\n  Abra no celular: {url}\n  PIN: {Handler.pairing.pin}\n")
+    ip = lan_ip()
+    server = Server(("0.0.0.0", args.port), Handler)
+    if not args.no_tls:
+        if pair := ensure_cert(ip):
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(*map(str, pair))
+            server.tls = ctx
+        else:
+            print("aviso: sem openssl, servindo só HTTP")
+    url = f"{'https' if server.tls else 'http'}://{ip}:{args.port}"
+    print(f"\n  Abra no celular: {url}\n  PIN: {Handler.pairing.pin}")
+    print(f"  Entrada: {type(Handler.xinput).__name__ if Handler.xinput else 'nenhuma'}"
+          f" · controle virtual: {'sim' if uinput_ok() else 'não'} · Opus: {'sim' if Handler.opus else 'não'}\n")
     if shutil.which("qrencode"):  # the QR code pairs the phone in one step
         subprocess.run(["qrencode", "-t", "ANSIUTF8", "-m", "2",
                         f"{url}/pair?pin={Handler.pairing.pin}"])
-
-    server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
-    server.daemon_threads = True
     try:
         server.serve_forever()
     except KeyboardInterrupt:

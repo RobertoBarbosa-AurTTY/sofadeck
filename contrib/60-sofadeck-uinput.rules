@@ -1,0 +1,4 @@
+# Lets the logged-in user create virtual input devices (sofadeck's gamepads,
+# and its mouse and keyboard on Wayland). "uaccess" grants access only to the
+# user of the active local session, like it does for game controllers.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
