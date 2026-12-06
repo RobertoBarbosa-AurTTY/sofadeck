@@ -22,7 +22,7 @@ No app to install on the phone, no account, no cloud: scan a QR code on your loc
 | 🔊 **Speaker** | Streams whatever the PC is playing to the phone (PipeWire or PulseAudio), with its own volume slider. |
 | 🖱️ **Touchpad** | Drag to move, tap to click, two fingers to scroll, two-finger tap for right click, double-tap and drag to hold. |
 | ⌨️ **Keyboard** | Type text on the phone's keyboard, plus Enter, Esc, arrows, Alt+Tab and other shortcuts. |
-| 🚀 **Apps** | Opens a launcher with the PC's installed apps (with their icons) and starts them from the phone. |
+| 🚀 **Apps** | A launcher with the PC's installed apps and their icons, split into categories (Games, Internet, Dev...), with recents and favourites (hold an app to pin it). |
 | 🎮 **Gamepads** | PS2 and SNES layouts, in landscape, that press keyboard keys: map them in your emulator (PCSX2, snes9x...) or game. |
 | 🔉 **Quick buttons** | PC volume up and down, close the focused window. |
 | 🔒 **Pairing** | A 6-digit PIN, built into the QR code, so nobody else on the network can listen or take control. |

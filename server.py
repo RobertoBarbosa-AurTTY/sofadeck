@@ -126,6 +126,24 @@ def read_desktop(path: Path) -> dict:
     return entry
 
 
+# Main menu categories (freedesktop "Categories"), first match wins.
+CATEGORIES = [
+    ("games", {"Game"}),
+    ("internet", {"Network", "WebBrowser", "Email", "Chat"}),
+    ("media", {"AudioVideo", "Audio", "Video", "Player"}),
+    ("graphics", {"Graphics", "Photography"}),
+    ("office", {"Office"}),
+    ("dev", {"Development", "IDE"}),
+    ("system", {"System", "Settings", "FileManager", "TerminalEmulator", "Monitor"}),
+    ("utils", {"Utility", "Accessories"}),
+]
+
+
+def app_category(categories: str) -> str:
+    cats = {c for c in categories.split(";") if c}
+    return next((name for name, keys in CATEGORIES if cats & keys), "other")
+
+
 def list_apps() -> dict[str, dict]:
     """Visible desktop applications by id (same rules as an app menu)."""
     desktop = set(os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":"))
@@ -151,7 +169,8 @@ def list_apps() -> dict[str, dict]:
             if (t := e.get("TryExec")) and not shutil.which(t):
                 continue
             apps[app_id] = {"name": e.get("Name_l") or e.get("Name", app_id),
-                            "icon": e.get("Icon", "")}
+                            "icon": e.get("Icon", ""),
+                            "cat": app_category(e.get("Categories", ""))}
     return apps
 
 
@@ -459,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.paired():
                 return
             Handler.apps = list_apps()
-            items = sorted(({"id": k, "name": v["name"]} for k, v in self.apps.items()),
+            items = sorted(({"id": k, "name": v["name"], "cat": v["cat"]} for k, v in self.apps.items()),
                            key=lambda a: a["name"].lower())
             self.reply(json.dumps(items).encode(), "application/json")
         elif url.path == "/icon":

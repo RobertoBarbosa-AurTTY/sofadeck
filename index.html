@@ -64,14 +64,26 @@
   .mbtn.down { background: var(--accent); color: #111318; }
 
   .games { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .games a { display: grid; place-items: center; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-decoration: none; font-size: .9rem; }
+  .games a {
+    display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--card); color: var(--fg); text-decoration: none; font-size: .9rem;
+  }
+  .games a:active { background: var(--line); }
+  .games svg { width: 30px; height: 22px; flex: none; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); z-index: 10; }
   #game[hidden] { display: none; }
-  .tools { display: flex; gap: 8px; justify-content: space-between; }
-  .tools .icon-btn { flex: 1; width: auto; height: 44px; background: var(--card); }
+  .tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .tools .icon-btn {
+    width: auto; height: 58px; background: var(--card); border-radius: 14px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  }
+  .tools .icon-btn svg { width: 22px; height: 22px; }
+  .tools .icon-btn span { font-size: .68rem; color: var(--muted); line-height: 1; }
+  .tools .icon-btn:active, .tools .icon-btn.sel { background: var(--accent); color: #111318; border-color: var(--accent); }
+  .tools .icon-btn:active span, .tools .icon-btn.sel span { color: #111318; }
 
   .icon-btn.danger { color: var(--err); }
-  .icon-btn.danger:active { background: var(--err); color: #111318; }
+  .tools .icon-btn.danger:active { background: var(--err); border-color: var(--err); color: #111318; }
 
   /* --- app launcher --- */
   #apps {
@@ -94,6 +106,18 @@
     border: 0; border-radius: 14px; background: transparent; min-width: 0;
   }
   .app:active { background: var(--card); }
+  .app { position: relative; }
+  .app.fav::after {
+    content: "★"; position: absolute; top: 4px; right: 10px; font-size: .75rem; color: var(--warn);
+  }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; flex: none; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button {
+    flex: none; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line);
+    background: transparent; font-size: .82rem; color: var(--muted); white-space: nowrap;
+  }
+  .tabs button.sel { background: var(--accent); border-color: var(--accent); color: #111318; font-weight: 600; }
+  .apps-sec { grid-column: 1 / -1; margin: 6px 4px 0; font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   .app img, .app .ph { width: 48px; height: 48px; object-fit: contain; }
   .app .ph { display: grid; place-items: center; border-radius: 12px; background: var(--line); font-weight: 600; font-size: 1.2rem; }
   .app span { font-size: .74rem; line-height: 1.2; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
@@ -153,18 +177,31 @@
 </div>
 
 <div class="games">
-  <a href="/ps2">🎮 Controle PS2</a>
-  <a href="/snes">🎮 Controle SNES</a>
+  <a href="/ps2"><svg viewBox="0 0 30 22" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2.5 18 7.5h-6z" stroke="#73daca"/><circle cx="22.5" cy="11" r="2.8" stroke="#f7768e"/><path d="M12.6 14.6l4.8 4.8M17.4 14.6l-4.8 4.8" stroke="#7aa2f7"/><rect x="4.7" y="8.7" width="4.6" height="4.6" rx=".6" stroke="#bb9af7"/></svg>Controle PS2</a>
+  <a href="/snes"><svg viewBox="0 0 30 22" aria-hidden="true"><circle cx="15" cy="4.5" r="3.6" fill="#7aa2f7"/><circle cx="22.5" cy="11" r="3.6" fill="#f7768e"/><circle cx="15" cy="17.5" r="3.6" fill="#e0af68"/><circle cx="7.5" cy="11" r="3.6" fill="#9ece6a"/></svg>Controle SNES</a>
 </div>
 
 <div class="tools">
   <button class="icon-btn" id="kbtn" aria-label="Teclado">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></svg>
+    <span>Teclado</span>
   </button>
-  <button class="icon-btn danger" id="closewin" aria-label="Fechar janela"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  <button class="icon-btn" id="appsbtn" aria-label="Abrir aplicativo"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button>
-  <button class="icon-btn" data-key="XF86AudioLowerVolume" aria-label="Diminuir volume do PC"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 5V4L8 9zM16 11h5v2h-5z"/></svg></button>
-  <button class="icon-btn" data-key="XF86AudioRaiseVolume" aria-label="Aumentar volume do PC"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 5V4L8 9zM18 8h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg></button>
+  <button class="icon-btn danger" id="closewin" aria-label="Fechar janela">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8.5h18M9.5 12l5 5M14.5 12l-5 5"/></svg>
+    <span>Fechar</span>
+  </button>
+  <button class="icon-btn" id="appsbtn" aria-label="Abrir aplicativo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
+    <span>Apps</span>
+  </button>
+  <button class="icon-btn" data-key="XF86AudioLowerVolume" aria-label="Diminuir volume do PC">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 12h5"/></svg>
+    <span>Vol −</span>
+  </button>
+  <button class="icon-btn" data-key="XF86AudioRaiseVolume" aria-label="Aumentar volume do PC">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 12h5M18 9.5v5"/></svg>
+    <span>Vol +</span>
+  </button>
 </div>
 
 <div id="kbd" hidden>
@@ -193,6 +230,7 @@
     <input id="appq" type="search" placeholder="Buscar aplicativo" autocomplete="off" autocorrect="off" autocapitalize="off">
     <button class="icon-btn" id="appsclose" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
+  <div class="tabs" id="apptabs"></div>
   <div id="applist"><p class="apps-msg">Carregando…</p></div>
 </div>
 
@@ -433,37 +471,106 @@ function toast(msg) {
 $('closewin').onclick = () => { send('close'); navigator.vibrate?.(20); };
 
 let appList = null;
+const CAT_NAMES = {
+  all: 'Todos', games: 'Jogos', internet: 'Internet', media: 'Multimídia', graphics: 'Gráficos',
+  office: 'Escritório', dev: 'Desenvolvimento', system: 'Sistema', utils: 'Utilitários', other: 'Outros',
+};
+let appCat = 'all';
+// Favourites and recents live on the phone, so each phone keeps its own.
+const lists = {
+  get: (k) => { try { return JSON.parse(localStorage.getItem('sofadeck.' + k)) || []; } catch { return []; } },
+  set: (k, v) => localStorage.setItem('sofadeck.' + k, JSON.stringify(v)),
+};
 $('appsbtn').onclick = async () => {
   $('apps').hidden = false; $('appq').value = '';
   if (!appList) {
     try { appList = await (await fetch('/apps', { cache: 'no-store' })).json(); }
     catch { $('applist').innerHTML = '<p class="apps-msg">Não consegui carregar os aplicativos</p>'; return; }
   }
-  renderApps();
+  renderTabs(); renderApps();
 };
 $('appsclose').onclick = () => { $('apps').hidden = true; };
 $('appq').oninput = renderApps;
-function renderApps() {
-  const q = $('appq').value.trim().toLowerCase();
-  const list = appList.filter((a) => a.name.toLowerCase().includes(q));
-  $('applist').replaceChildren(...list.map((a) => {
+
+function renderTabs() {
+  const present = new Set(appList.map((a) => a.cat));
+  const cats = Object.keys(CAT_NAMES).filter((c) => c === 'all' || present.has(c));
+  $('apptabs').replaceChildren(...cats.map((c) => {
     const b = document.createElement('button');
-    b.className = 'app';
-    const img = document.createElement('img');
-    img.loading = 'lazy'; img.alt = '';
-    img.src = '/icon?id=' + encodeURIComponent(a.id);
-    img.onerror = () => {
-      const ph = document.createElement('div');
-      ph.className = 'ph'; ph.textContent = a.name[0]?.toUpperCase() || '?';
-      img.replaceWith(ph);
-    };
-    const name = document.createElement('span');
-    name.textContent = a.name;
-    b.append(img, name);
-    b.onclick = () => { send('a ' + a.id); $('apps').hidden = true; toast('Abrindo ' + a.name + '…'); };
+    b.textContent = CAT_NAMES[c];
+    b.classList.toggle('sel', c === appCat);
+    b.onclick = () => { appCat = c; renderTabs(); renderApps(); $('applist').scrollTop = 0; };
     return b;
   }));
-  if (!list.length) $('applist').innerHTML = '<p class="apps-msg">Nenhum aplicativo encontrado</p>';
+}
+
+function appButton(a, favs) {
+  const b = document.createElement('button');
+  b.className = 'app' + (favs.includes(a.id) ? ' fav' : '');
+  const img = document.createElement('img');
+  img.loading = 'lazy'; img.alt = '';
+  img.src = '/icon?id=' + encodeURIComponent(a.id);
+  img.onerror = () => {
+    const ph = document.createElement('div');
+    ph.className = 'ph'; ph.textContent = a.name[0]?.toUpperCase() || '?';
+    img.replaceWith(ph);
+  };
+  const name = document.createElement('span');
+  name.textContent = a.name;
+  b.append(img, name);
+  // Hold to pin or unpin; a normal tap opens the app.
+  let holdT, held = false;
+  b.addEventListener('pointerdown', () => {
+    held = false;
+    holdT = setTimeout(() => { held = true; toggleFav(a); }, 550);
+  });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(holdT));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.onclick = () => {
+    if (held) return;
+    send('a ' + a.id);
+    lists.set('recent', [a.id, ...lists.get('recent').filter((x) => x !== a.id)].slice(0, 8));
+    $('apps').hidden = true; toast('Abrindo ' + a.name + '…');
+  };
+  return b;
+}
+
+function toggleFav(a) {
+  const favs = lists.get('favs');
+  const on = !favs.includes(a.id);
+  lists.set('favs', on ? [...favs, a.id] : favs.filter((x) => x !== a.id));
+  navigator.vibrate?.(30);
+  toast((on ? 'Fixado: ' : 'Desafixado: ') + a.name);
+  renderApps();
+}
+
+function section(title) {
+  const h = document.createElement('p');
+  h.className = 'apps-sec'; h.textContent = title;
+  return h;
+}
+
+function renderApps() {
+  const q = $('appq').value.trim().toLowerCase();
+  const favs = lists.get('favs');
+  const byId = new Map(appList.map((a) => [a.id, a]));
+  const items = [];
+  if (q) {
+    items.push(...appList.filter((a) => a.name.toLowerCase().includes(q)).map((a) => appButton(a, favs)));
+  } else {
+    if (appCat === 'all') {
+      const pinned = favs.map((id) => byId.get(id)).filter(Boolean);
+      const recent = lists.get('recent').map((id) => byId.get(id)).filter((a) => a && !favs.includes(a.id)).slice(0, 4);
+      if (pinned.length) items.push(section('Favoritos'), ...pinned.map((a) => appButton(a, favs)));
+      if (recent.length) items.push(section('Recentes'), ...recent.map((a) => appButton(a, favs)));
+      if (pinned.length || recent.length) items.push(section('Todos os apps'));
+      else items.push(section('Segure um app para fixá-lo aqui'));
+    }
+    const list = appCat === 'all' ? appList : appList.filter((a) => a.cat === appCat);
+    items.push(...list.map((a) => appButton(a, favs)));
+  }
+  $('applist').replaceChildren(...items);
+  if (!items.some((el) => el.classList.contains('app'))) $('applist').innerHTML = '<p class="apps-msg">Nenhum aplicativo encontrado</p>';
 }
 
 /* --- keys and text --- */
