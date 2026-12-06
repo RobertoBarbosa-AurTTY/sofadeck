@@ -21,14 +21,14 @@ No app to install on the phone, no account, no cloud: scan a QR code on your loc
 
 | | |
 |---|---|
-| 🔊 **Speaker** | Streams whatever the PC is playing to the phone (PipeWire or PulseAudio), with its own volume slider. |
+| 🔊 **Speaker** | Streams whatever the PC is playing to the phone (PipeWire or PulseAudio) (use the phone's own volume keys for it). |
 | 🖱️ **Touchpad** | Drag to move, tap to click, two fingers to scroll, two-finger tap for right click, double-tap and drag to hold. |
 | ⌨️ **Keyboard** | Type text on the phone's keyboard, plus Enter, Esc, arrows, Alt+Tab and other shortcuts. |
 | 🚀 **Apps** | A launcher with the PC's installed apps and their icons, split into categories (Games, Internet, Dev...), with recents and favourites (hold an app to pin it). |
 | 🎮 **Gamepads** | PS2 and SNES layouts, in landscape, that press keyboard keys: map them in your emulator (PCSX2, snes9x...) or game. |
 | 🪟 **Window menu** | Minimize, maximize, close or force-close the focused window, and bring minimized windows back. Nothing closes on a stray tap: it is a menu, and force close asks twice. |
 | ⏻ **Power menu** | Lock, suspend, hibernate (only when the PC can resume from it), restart and power off; the last three ask for a second tap. |
-| 🔉 **Quick buttons** | PC volume up and down. |
+| 🔉 **PC volume** | A slider that sets and follows the PC's output volume, plus quick up and down buttons. |
 | 🔒 **Pairing** | A 6-digit PIN, built into the QR code, so nobody else on the network can listen or take control. |
 
 The server is a single Python file that uses only the standard library.

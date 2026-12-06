@@ -381,6 +381,25 @@ def minimized() -> list[str]:
     return [f.stem for f in HIDE_META.glob("0x*.desktop") if f.stem in hidden] if HIDE_META.is_dir() else []
 
 
+# -------------------------------------------------------------- volume ----
+def pc_volume() -> dict:
+    """Default output's volume (average of channels) and mute, via pactl."""
+    def run(*a):
+        return subprocess.run(["pactl", *a, "@DEFAULT_SINK@"], capture_output=True,
+                              text=True, check=False).stdout
+    vols = [int(v) for v in re.findall(r"(\d+)%", run("get-sink-volume"))]
+    if not vols:
+        return {}
+    return {"volume": round(sum(vols) / len(vols)), "muted": "yes" in run("get-sink-mute")}
+
+
+def set_pc_volume(percent: int):
+    percent = max(0, min(100, percent))
+    subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{percent}%"], check=False)
+    if percent:
+        subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"], check=False)
+
+
 def active_window() -> str | None:
     out = subprocess.run(["xprop", "-root", "_NET_ACTIVE_WINDOW"],
                          capture_output=True, text=True, check=False).stdout
@@ -612,6 +631,9 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/pair":  # what the QR code opens
             if self.lan_only():
                 self.pair(parse_qs(url.query).get("pin", [""])[0], redirect=True)
+        elif url.path == "/volume":
+            if self.paired():
+                self.reply(json.dumps(pc_volume()).encode(), "application/json")
         elif url.path == "/window":
             if self.paired():
                 self.reply(json.dumps(window_info()).encode(), "application/json")
@@ -764,6 +786,8 @@ class Handler(BaseHTTPRequestHandler):
                 window_action(arg)
             elif cmd == "a" and arg in (self.apps or list_apps()):
                 launch_app(arg)
+            elif cmd == "vol" and arg.isdigit():
+                set_pc_volume(int(arg))
             elif cmd == "power":
                 power(arg)
             elif cmd == "t" and arg:

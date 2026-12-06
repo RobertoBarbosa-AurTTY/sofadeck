@@ -177,8 +177,8 @@
     <svg id="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
   </button>
   <div class="info">
-    <div class="row1"><span id="status">Áudio desligado</span><span id="volv">100%</span></div>
-    <input id="vol" type="range" min="0" max="150" value="100" aria-label="Volume">
+    <div class="row1"><span id="status">Áudio desligado</span><span id="volv">PC –</span></div>
+    <input id="vol" type="range" min="0" max="100" value="50" aria-label="Volume do PC">
   </div>
   <button class="icon-btn" id="gear" aria-label="Ajustes">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -356,10 +356,29 @@ let target = +store.get('lat', 0.15);
 
 function status(text, cls = '') { $('status').textContent = text; $('status').className = cls; }
 
+/* The slider is the PC's volume (default output), not the phone's: the
+   phone has its own volume keys. Sends are throttled while dragging. */
+let volT = 0, volPending = null, volDrag = 0;
+function paintVol(v, muted) { $('volv').textContent = muted ? 'PC mudo' : 'PC ' + v + '%'; }
+function sendVol() {
+  if (volPending === null) return;
+  send('vol ' + volPending); volPending = null; volT = setTimeout(() => { volT = 0; sendVol(); }, 80);
+}
 $('vol').oninput = () => {
-  $('volv').textContent = $('vol').value + '%';
-  if (gain) gain.gain.value = $('vol').value / 100;
+  volDrag = Date.now(); paintVol($('vol').value);
+  volPending = $('vol').value; if (!volT) sendVol();
 };
+async function readVol() {
+  if (Date.now() - volDrag < 1500) return;   // don't jump under the finger
+  try {
+    const v = await (await fetch('/volume', { cache: 'no-store' })).json();
+    if (v.volume === undefined) return;
+    $('vol').value = v.volume; paintVol(v.volume, v.muted);
+  } catch {}
+}
+readVol();
+setInterval(() => { if (!document.hidden) readVol(); }, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) readVol(); });
 for (const b of $('lat').children) {
   b.onclick = () => { target = +b.dataset.v; store.set('lat', target); paintLat(); nextTime = 0; };
 }
@@ -376,7 +395,6 @@ async function startAudio() {
   await ctx.resume();
   gain ||= ctx.createGain();
   gain.connect(ctx.destination);
-  gain.gain.value = $('vol').value / 100;
   playing = true;
   $('play').classList.add('on'); $('icon').innerHTML = STOP;
   connectAudio();
@@ -703,7 +721,10 @@ for (const b of document.querySelectorAll('#power .pbtn')) b.onclick = () => {
 };
 
 /* --- keys and text --- */
-for (const b of document.querySelectorAll('[data-key]')) b.onclick = () => send(`k ${b.dataset.key}`);
+for (const b of document.querySelectorAll('[data-key]')) b.onclick = () => {
+  send(`k ${b.dataset.key}`);
+  if (b.dataset.key.startsWith('XF86Audio')) { volDrag = 0; setTimeout(readVol, 250); }
+};
 function sendText() {
   const v = $('text').value;
   if (v) { send(`t ${v}`); $('text').value = ''; }
