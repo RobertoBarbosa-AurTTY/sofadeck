@@ -137,6 +137,8 @@
     background: var(--card); color: var(--fg); padding: 0 12px; font: inherit; user-select: text;
   }
   .key { flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: .85rem; }
+  .key { display: grid; place-items: center; }
+  .key .ar { width: 20px; height: 20px; }
   .key.send { flex: none; padding: 0 16px; background: var(--accent); color: #111318; border-color: var(--accent); }
 </style>
 </head>
@@ -211,16 +213,16 @@
   </div>
   <div class="kbd-row">
     <button class="key" data-key="Return">Enter</button>
-    <button class="key" data-key="BackSpace">⌫</button>
+    <button class="key" data-key="BackSpace" aria-label="Apagar"><svg class="ar" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg></button>
     <button class="key" data-key="Escape">Esc</button>
     <button class="key" data-key="Tab">Tab</button>
     <button class="key" data-key="space">Espaço</button>
   </div>
   <div class="kbd-row">
-    <button class="key" data-key="Left">←</button>
-    <button class="key" data-key="Up">↑</button>
-    <button class="key" data-key="Down">↓</button>
-    <button class="key" data-key="Right">→</button>
+    <button class="key" data-key="Left" aria-label="Esquerda"><svg class="ar" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(270deg)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    <button class="key" data-key="Up" aria-label="Cima"><svg class="ar" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(0deg)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    <button class="key" data-key="Down" aria-label="Baixo"><svg class="ar" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(180deg)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    <button class="key" data-key="Right" aria-label="Direita"><svg class="ar" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(90deg)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     <button class="key" data-key="F11">Tela cheia</button>
   </div>
 </div>
