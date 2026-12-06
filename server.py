@@ -97,6 +97,62 @@ class Pairing:
         return False
 
 
+# --------------------------------------------------------------- power ----
+def lock_command() -> list[str] | None:
+    """The first screen locker found: gh0stzk's ScreenLocker, betterlockscreen, i3lock, logind."""
+    own = Path.home() / ".config/bspwm/bin/ScreenLocker"
+    for cmd in (["ScreenLocker"], [str(own)] if own.exists() else None,
+                ["betterlockscreen", "-l"], ["i3lock", "-c", "1a1b26"]):
+        if cmd and shutil.which(cmd[0]):
+            return cmd
+    return ["loginctl", "lock-session"] if shutil.which("loginctl") else None
+
+
+def logind_can(what: str) -> bool:
+    """Asks logind (CanPowerOff, CanReboot...) without doing anything."""
+    if not shutil.which("busctl"):
+        return what in ("CanPowerOff", "CanReboot")
+    r = subprocess.run(["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
+                        "org.freedesktop.login1.Manager", what],
+                       capture_output=True, text=True, check=False)
+    return '"yes"' in r.stdout
+
+
+def hibernate_resumes() -> bool:
+    """Hibernating only helps if the next boot resumes from swap (resume= or
+    systemd's resume support set /sys/power/resume); otherwise the PC just
+    boots fresh and everything open is lost."""
+    try:
+        return Path("/sys/power/resume").read_text().strip() not in ("", "0:0")
+    except OSError:
+        return False
+
+
+def power_actions() -> dict[str, bool]:
+    return {
+        "lock": lock_command() is not None,
+        "suspend": logind_can("CanSuspend"),
+        "hibernate": logind_can("CanHibernate") and hibernate_resumes(),
+        "reboot": logind_can("CanReboot"),
+        "poweroff": logind_can("CanPowerOff"),
+    }
+
+
+def power(action: str):
+    if action == "lock":
+        cmd = lock_command()
+    elif action in ("suspend", "hibernate", "reboot", "poweroff"):
+        cmd = ["systemctl", action]
+    else:
+        return
+    if action == "hibernate" and not hibernate_resumes():
+        return
+    print(f"* power: {action}")
+    if cmd:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
 # ---------------------------------------------------------------- apps ----
 def data_dirs() -> list[Path]:
     home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
@@ -261,12 +317,94 @@ def launch_app(app_id: str):
                      start_new_session=True)
 
 
-def close_window():
+def close_window(force: bool = False):
+    """Politely close the focused window, or kill its client when force is set."""
     if shutil.which("bspc"):
-        r = subprocess.run(["bspc", "node", "-c"], check=False)
+        r = subprocess.run(["bspc", "node", "-k" if force else "-c"], check=False)
         if r.returncode == 0:
             return
-    subprocess.run(["wmctrl", "-c", ":ACTIVE:"], check=False)
+    if force:
+        wid = active_window()
+        if wid:
+            subprocess.run(["xkill", "-id", wid], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.run(["wmctrl", "-c", ":ACTIVE:"], check=False)
+
+
+HIDE_META = Path("/tmp/Minimize_meta")      # where gh0stzk's HideNode remembers desktops
+HIDE_THUMBS = Path("/tmp/Minimize_thumbs")
+
+
+def bspc(*args: str) -> str:
+    return subprocess.run(["bspc", *args], capture_output=True, text=True, check=False).stdout.strip()
+
+
+def window_action(action: str):
+    """Window menu: max (toggle fullscreen), min (hide), restore <wid>."""
+    if not shutil.which("bspc"):
+        return
+    if action == "max":
+        bspc("node", "-t", "~fullscreen")
+    elif action == "min":
+        hide_node = Path.home() / ".config/bspwm/bin/HideNode"
+        if hide_node.exists():   # keeps its thumbnail, so ctrl+alt+h can restore it too
+            subprocess.run([str(hide_node), "--hide"], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            wid = bspc("query", "-N", "-n", "focused")
+            if wid:
+                HIDE_META.mkdir(exist_ok=True)
+                (HIDE_META / f"{wid}.desktop").write_text(bspc("query", "-D", "-d", "focused", "--names") + "\n")
+                bspc("node", wid, "-g", "hidden=on")
+    elif action.startswith("restore ") and re.fullmatch(r"0x[0-9A-Fa-f]+", wid := action[8:]):
+        if wid not in minimized():
+            return
+        # Same steps as HideNode's restore().
+        (HIDE_THUMBS / f"{wid}.webp").unlink(missing_ok=True)
+        bspc("node", wid, "-g", "hidden=off")
+        bspc("node", wid, "-t", "tiled ~")
+        meta = HIDE_META / f"{wid}.desktop"
+        desk = meta.read_text().strip() if meta.exists() else ""
+        if desk:
+            bspc("node", wid, "-d", desk)
+            bspc("desktop", desk, "-f")
+        else:
+            bspc("node", wid, "-d", "focused")
+        bspc("node", wid, "-f")
+        meta.unlink(missing_ok=True)
+
+
+def minimized() -> list[str]:
+    """Windows hidden by minimizing (not scratchpads, which hide themselves too)."""
+    hidden = set(bspc("query", "-N", "-n", ".hidden.window").split())
+    return [f.stem for f in HIDE_META.glob("0x*.desktop") if f.stem in hidden] if HIDE_META.is_dir() else []
+
+
+def active_window() -> str | None:
+    out = subprocess.run(["xprop", "-root", "_NET_ACTIVE_WINDOW"],
+                         capture_output=True, text=True, check=False).stdout
+    m = re.search(r"window id # (0x[0-9a-f]+)", out)
+    return m.group(1) if m and int(m.group(1), 16) else None
+
+
+def window_info() -> dict:
+    """Focused window, whether it is maximized, and the minimized ones, for the window menu."""
+    info = describe(active_window()) if active_window() else {}
+    info["full"] = bool(shutil.which("bspc") and bspc("query", "-N", "-n", "focused.fullscreen"))
+    info["hidden"] = [{"id": w, **describe(w)} for w in minimized()]
+    return info
+
+
+def describe(wid: str) -> dict:
+    out = subprocess.run(["xprop", "-id", wid, "_NET_WM_NAME", "WM_NAME", "WM_CLASS"],
+                         capture_output=True, text=True, check=False).stdout
+    def prop(name):
+        m = re.search(rf'^{name}\([^)]*\) = (.*)$', out, re.M)
+        return re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1)) if m else []
+    title = (prop("_NET_WM_NAME") or prop("WM_NAME") or [""])[0]
+    cls = prop("WM_CLASS")
+    return {"title": title, "app": cls[-1] if cls else ""}
 
 
 def lan_ip() -> str:
@@ -474,6 +612,12 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/pair":  # what the QR code opens
             if self.lan_only():
                 self.pair(parse_qs(url.query).get("pin", [""])[0], redirect=True)
+        elif url.path == "/window":
+            if self.paired():
+                self.reply(json.dumps(window_info()).encode(), "application/json")
+        elif url.path == "/power":
+            if self.paired():
+                self.reply(json.dumps(power_actions()).encode(), "application/json")
         elif url.path == "/apps":
             if not self.paired():
                 return
@@ -614,8 +758,14 @@ class Handler(BaseHTTPRequestHandler):
                     x.key_event(arg, down)
             elif cmd == "close":
                 close_window()
+            elif cmd == "kill":
+                close_window(force=True)
+            elif cmd == "w":
+                window_action(arg)
             elif cmd == "a" and arg in (self.apps or list_apps()):
                 launch_app(arg)
+            elif cmd == "power":
+                power(arg)
             elif cmd == "t" and arg:
                 x.type_text(arg[:500])
         except ValueError:

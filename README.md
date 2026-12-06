@@ -11,6 +11,8 @@ No app to install on the phone, no account, no cloud: scan a QR code on your loc
 ![Linux X11](https://img.shields.io/badge/Linux-X11-FCC624?logo=linux&logoColor=black)
 
 <img src="docs/main.png" alt="Main screen: audio, touchpad and buttons" height="520">
+<img src="docs/window-menu.png" alt="Window menu: minimize, maximize, close, force close and minimized windows" height="520">
+<img src="docs/power-menu.png" alt="Power menu: lock, suspend, hibernate, restart, power off" height="520">
 <img src="docs/gamepad-ps2.png" alt="PS2-style gamepad" height="260">
 
 </div>
@@ -24,7 +26,9 @@ No app to install on the phone, no account, no cloud: scan a QR code on your loc
 | ⌨️ **Keyboard** | Type text on the phone's keyboard, plus Enter, Esc, arrows, Alt+Tab and other shortcuts. |
 | 🚀 **Apps** | A launcher with the PC's installed apps and their icons, split into categories (Games, Internet, Dev...), with recents and favourites (hold an app to pin it). |
 | 🎮 **Gamepads** | PS2 and SNES layouts, in landscape, that press keyboard keys: map them in your emulator (PCSX2, snes9x...) or game. |
-| 🔉 **Quick buttons** | PC volume up and down, close the focused window. |
+| 🪟 **Window menu** | Minimize, maximize, close or force-close the focused window, and bring minimized windows back. Nothing closes on a stray tap: it is a menu, and force close asks twice. |
+| ⏻ **Power menu** | Lock, suspend, hibernate (only when the PC can resume from it), restart and power off; the last three ask for a second tap. |
+| 🔉 **Quick buttons** | PC volume up and down. |
 | 🔒 **Pairing** | A 6-digit PIN, built into the QR code, so nobody else on the network can listen or take control. |
 
 The server is a single Python file that uses only the standard library.
@@ -44,7 +48,7 @@ It prints the address, the PIN and (if `qrencode` is installed) a QR code. Scan 
 - Linux with an **X11** session (Wayland isn't supported yet: input goes through XTest).
 - **PipeWire** (with `pipewire-pulse`) or **PulseAudio**, for `parec`.
 - **Python 3.10+** and **xdotool**.
-- Optional: `qrencode` (QR code in the terminal), `notify-send` (a notification when a phone connects), `gtk-launch` (app launcher), `bspwm` or `wmctrl` (close window).
+- Optional: `qrencode` (QR code in the terminal), `notify-send` (a notification when a phone connects), `gtk-launch` (app launcher), `xprop` and `bspwm` or `wmctrl` (window menu; minimize and maximize need bspwm), `systemd`/logind (power menu).
 
 On Arch: `sudo pacman -S python xdotool libpulse qrencode libnotify`
 On Debian/Ubuntu: `sudo apt install python3 xdotool pulseaudio-utils qrencode libnotify-bin`

@@ -128,6 +128,34 @@
   }
   #toast[hidden] { display: none; }
 
+  /* --- power menu --- */
+  .overlay { position: fixed; inset: 0; z-index: 15; background: rgba(8,9,12,.7); display: flex; align-items: flex-end; }
+  .overlay[hidden] { display: none; }
+  .wtitle { margin: -4px 4px 14px; font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #winmenu .pgrid { grid-template-columns: repeat(4, 1fr); }
+  #winmenu .pbtn { font-size: .72rem; text-align: center; padding: 0 2px; }
+  #whidden h4 { margin: 14px 4px 8px; font-size: .78rem; font-weight: 500; color: var(--muted); }
+  #whlist { display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
+  .hwin { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit;
+    font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wtitle b { color: inherit; font-weight: 600; }
+  .sheet {
+    width: 100%; background: var(--card); border-radius: 20px 20px 0 0; border-top: 1px solid var(--line);
+    padding: 16px 14px max(16px, env(safe-area-inset-bottom));
+  }
+  .sheet h3 { margin: 0 4px 12px; font-size: .95rem; display: flex; justify-content: space-between; align-items: center; }
+  .pgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pbtn {
+    height: 78px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: .8rem;
+  }
+  .pbtn svg { width: 24px; height: 24px; }
+  .pbtn:disabled { opacity: .35; }
+  .pbtn.arm { background: var(--err); border-color: var(--err); color: #111318; font-weight: 600; }
+  .pbtn.off { color: var(--err); }
+  .pnote { margin: 12px 4px 0; font-size: .75rem; color: var(--muted); min-height: 1em; }
+  #pwr { color: var(--err); }
+
   /* --- keyboard --- */
   #kbd { display: flex; flex-direction: column; gap: 8px; }
   #kbd[hidden] { display: none; }
@@ -154,6 +182,9 @@
   </div>
   <button class="icon-btn" id="gear" aria-label="Ajustes">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+  <button class="icon-btn" id="pwr" aria-label="Energia">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
   </button>
 </div>
 
@@ -188,9 +219,9 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></svg>
     <span>Teclado</span>
   </button>
-  <button class="icon-btn danger" id="closewin" aria-label="Fechar janela">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8.5h18M9.5 12l5 5M14.5 12l-5 5"/></svg>
-    <span>Fechar</span>
+  <button class="icon-btn" id="closewin" aria-label="Janela">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8.5h18"/></svg>
+    <span>Janela</span>
   </button>
   <button class="icon-btn" id="appsbtn" aria-label="Abrir aplicativo">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
@@ -234,6 +265,39 @@
   </div>
   <div class="tabs" id="apptabs"></div>
   <div id="applist"><p class="apps-msg">Carregando…</p></div>
+</div>
+
+<div id="winmenu" class="overlay" hidden>
+  <div class="sheet">
+    <h3>Janela
+      <button class="icon-btn" id="wclose" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </h3>
+    <p class="wtitle" id="wtitle">…</p>
+    <div class="pgrid">
+      <button class="pbtn" data-w="w min"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M8 15h8"/></svg>Minimizar</button>
+      <button class="pbtn" data-w="w max" id="wmax"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Maximizar</span></button>
+      <button class="pbtn off" data-w="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8.5h18M9.5 12l5 5M14.5 12l-5 5"/></svg>Fechar</button>
+      <button class="pbtn off" data-w="kill" data-confirm><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Forçar fechar</button>
+    </div>
+    <p class="pnote" id="wnote"></p>
+    <div id="whidden" hidden><h4>Minimizadas — toque para trazer de volta</h4><div id="whlist"></div></div>
+  </div>
+</div>
+
+<div id="power" class="overlay" hidden>
+  <div class="sheet">
+    <h3>Energia do PC
+      <button class="icon-btn" id="pclose" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </h3>
+    <div class="pgrid">
+      <button class="pbtn" data-p="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Bloquear</button>
+      <button class="pbtn" data-p="suspend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>Suspender</button>
+      <button class="pbtn" data-p="hibernate" data-confirm><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16M4 16h16"/><path d="M12 3v18M8 5l4 3 4-3M8 19l4-3 4 3"/></svg>Hibernar</button>
+      <button class="pbtn" data-p="reboot" data-confirm><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>Reiniciar</button>
+      <button class="pbtn off" data-p="poweroff" data-confirm><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>Desligar</button>
+    </div>
+    <p class="pnote" id="pnote"></p>
+  </div>
 </div>
 
 <div id="toast" hidden></div>
@@ -470,7 +534,41 @@ function toast(msg) {
   $('toast').textContent = msg; $('toast').hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => ($('toast').hidden = true), 1600);
 }
-$('closewin').onclick = () => { send('close'); navigator.vibrate?.(20); };
+/* Close goes through a menu (like power) so a stray tap can't close anything. */
+const W_DONE = { close: 'Fechando a janela…', kill: 'Forçando o fechamento…', 'w min': 'Minimizando…', 'w max': 'Pronto' };
+const W_NOTE = 'Forçar fechar encerra o programa na hora, sem salvar.';
+let wArmed = null, wArmT;
+function wDisarm() { wArmed?.classList.remove('arm'); wArmed = null; $('wnote').textContent = W_NOTE; }
+function wHide() { clearTimeout(wArmT); wDisarm(); $('winmenu').hidden = true; }
+$('closewin').onclick = async () => {
+  wDisarm(); $('winmenu').hidden = false; navigator.vibrate?.(15);
+  const t = $('wtitle'); t.textContent = '…'; $('whidden').hidden = true;
+  try {
+    const w = await (await fetch('/window', { cache: 'no-store' })).json();
+    $('wmax').querySelector('span').textContent = w.full ? 'Restaurar' : 'Maximizar';
+    const label = (x) => [Object.assign(document.createElement('b'), { textContent: x.app || '' }), x.app && x.title ? ' — ' : '', x.title || ''];
+    $('whlist').replaceChildren(...(w.hidden || []).map((h) => {
+      const b = document.createElement('button'); b.className = 'hwin'; b.append(...label(h));
+      b.onclick = () => { send('w restore ' + h.id); navigator.vibrate?.(30); wHide(); toast('Trazendo a janela de volta…'); };
+      return b;
+    }));
+    $('whidden').hidden = !w.hidden?.length;
+    if (!w.title && !w.app) { t.textContent = 'Nenhuma janela em foco'; return; }
+    t.replaceChildren(...label(w));
+  } catch { t.textContent = 'Não consegui consultar o PC.'; }
+};
+$('wclose').onclick = wHide;
+$('winmenu').onclick = (e) => { if (e.target === $('winmenu')) wHide(); };
+for (const b of document.querySelectorAll('[data-w]')) b.onclick = () => {
+  if ('confirm' in b.dataset && wArmed !== b) {
+    wDisarm(); wArmed = b; b.classList.add('arm');
+    $('wnote').textContent = 'Toque de novo em "' + b.textContent.trim() + '" para confirmar.';
+    navigator.vibrate?.(30); clearTimeout(wArmT); wArmT = setTimeout(wDisarm, 3000);
+    return;
+  }
+  send(b.dataset.w); navigator.vibrate?.(40);
+  wHide(); toast(W_DONE[b.dataset.w] || '');
+};
 
 let appList = null;
 const CAT_NAMES = {
@@ -574,6 +672,35 @@ function renderApps() {
   $('applist').replaceChildren(...items);
   if (!items.some((el) => el.classList.contains('app'))) $('applist').innerHTML = '<p class="apps-msg">Nenhum aplicativo encontrado</p>';
 }
+
+/* --- power --- */
+const P_DONE = { lock: 'Bloqueando o PC…', suspend: 'Suspendendo o PC…', hibernate: 'Hibernando o PC…', reboot: 'Reiniciando o PC…', poweroff: 'Desligando o PC…' };
+let armed = null, armT;
+function disarm() { armed?.classList.remove('arm'); armed = null; $('pnote').textContent = noteBase; }
+let noteBase = '';
+$('pwr').onclick = async () => {
+  $('power').hidden = false; disarm();
+  try {
+    const can = await (await fetch('/power', { cache: 'no-store' })).json();
+    for (const b of document.querySelectorAll('#power .pbtn')) b.disabled = !can[b.dataset.p];
+    noteBase = can.hibernate ? '' : 'Hibernar não está configurado neste PC (falta a retomada pela swap).';
+  } catch { noteBase = 'Não consegui consultar o PC.'; }
+  $('pnote').textContent = noteBase;
+};
+$('pclose').onclick = () => { $('power').hidden = true; };
+$('power').onclick = (e) => { if (e.target === $('power')) $('power').hidden = true; };
+for (const b of document.querySelectorAll('#power .pbtn')) b.onclick = () => {
+  // Restart, power off and hibernate need a second tap within 3 s.
+  if ('confirm' in b.dataset && armed !== b) {
+    disarm(); armed = b; b.classList.add('arm');
+    $('pnote').textContent = 'Toque de novo em "' + b.textContent.trim() + '" para confirmar.';
+    navigator.vibrate?.(30); clearTimeout(armT); armT = setTimeout(disarm, 3000);
+    return;
+  }
+  clearTimeout(armT); disarm();
+  send('power ' + b.dataset.p); navigator.vibrate?.(40);
+  $('power').hidden = true; toast(P_DONE[b.dataset.p]);
+};
 
 /* --- keys and text --- */
 for (const b of document.querySelectorAll('[data-key]')) b.onclick = () => send(`k ${b.dataset.key}`);
