@@ -21,7 +21,7 @@ No app to install on the phone, no account, no cloud: scan a QR code on your loc
 
 | | |
 |---|---|
-| 🔊 **Speaker** | Streams whatever the PC is playing to the phone (PipeWire or PulseAudio) (use the phone's own volume keys for it). |
+| 🔊 **Speaker** | Streams whatever the PC is playing to the phone (PipeWire or PulseAudio); the phone's own volume keys set how loud it plays there. |
 | 🖱️ **Touchpad** | Drag to move, tap to click, two fingers to scroll, two-finger tap for right click, double-tap and drag to hold. |
 | ⌨️ **Keyboard** | Type text on the phone's keyboard, plus Enter, Esc, arrows, Alt+Tab and other shortcuts. |
 | 🚀 **Apps** | A launcher with the PC's installed apps and their icons, split into categories (Games, Internet, Dev...), with recents and favourites (hold an app to pin it). |
