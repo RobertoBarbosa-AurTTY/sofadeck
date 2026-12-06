@@ -197,7 +197,7 @@
   /* --- settings extras --- */
   .chk { display: flex !important; align-items: center; gap: 8px; color: var(--fg) !important; font-size: .85rem !important; }
   .chk input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
-  #install { margin-top: 12px; width: 100%; height: 40px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+  #gohttps, #install { margin-top: 12px; width: 100%; height: 40px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); }
   #install[hidden] { display: none; }
   .tip { font-size: .75rem; color: var(--muted); margin: 10px 0 0; }
 
@@ -253,7 +253,10 @@
   <label class="chk"><input type="checkbox" id="showmedia" checked> Mostrar o que está tocando</label>
   <label class="chk"><input type="checkbox" id="showctx" checked> Botões do app em foco</label>
   <button id="install" hidden>Instalar como app</button>
-  <p class="tip" id="tlsTip" hidden>Abra pelo endereço https:// para instalar como app, compartilhar, usar o microfone e o giroscópio.</p>
+  <div id="tlsTip" hidden>
+    <p class="tip">Recursos extras (instalar como app, compartilhar com o PC, microfone, mouse no ar e áudio mais leve) precisam do modo seguro. Na primeira vez o navegador mostra um aviso: toque em "Avançado" e depois em "Continuar".</p>
+    <button id="gohttps">Ativar recursos extras</button>
+  </div>
 </div>
 
 <div id="pad">
@@ -392,7 +395,8 @@ if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWor
 let installEvt = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('install').hidden = false; });
 $('install').onclick = async () => { installEvt?.prompt(); installEvt = null; $('install').hidden = true; };
-if (!window.isSecureContext) $('tlsTip').hidden = false;
+capsReady.then(() => { if (location.protocol === 'http:' && caps.https) $('tlsTip').hidden = false; });
+$('gohttps').onclick = () => { location.href = 'https://' + location.host + '/'; };
 
 /* ===== gamepad overlay: opened over this page so the audio keeps playing ===== */
 for (const a of document.querySelectorAll('.games a')) {
@@ -1007,7 +1011,7 @@ function paintCtx(w) {
 /* --- the phone's microphone as a PC microphone --- */
 let mic = null;
 async function startMic() {
-  if (!window.isSecureContext) return toast(t('O microfone precisa da página em HTTPS'));
+  if (!window.isSecureContext) return toast(t('O microfone precisa dos recursos extras (Ajustes → Ativar recursos extras)'));
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     const actx = new AudioContext({ sampleRate: 48000 });

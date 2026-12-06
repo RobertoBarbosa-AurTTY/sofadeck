@@ -367,7 +367,7 @@ async function setTilt(on) {
   if (on && typeof DeviceMotionEvent?.requestPermission === 'function') {
     try { if (await DeviceMotionEvent.requestPermission() !== 'granted') on = false; } catch { on = false; }
   }
-  if (on && !window.isSecureContext) { say(t('O volante precisa da página em HTTPS')); on = false; }
+  if (on && !window.isSecureContext) { say(t('O volante precisa dos recursos extras (Ajustes → Ativar recursos extras)')); on = false; }
   $('tilt').classList.toggle('sel', on);
   if (on) { tiltRest = null; tiltX = 0; addEventListener('devicemotion', onMotion); say(t('Volante ligado: segure reto e incline para virar')); }
   else if (tiltX !== null) { removeEventListener('devicemotion', onMotion); tiltX = null; axis('lx', 0); }

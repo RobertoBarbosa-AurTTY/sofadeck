@@ -109,9 +109,9 @@ class Pairing:
 # ----------------------------------------------------------------- tls ----
 # Browsers only allow installing the page as an app, sharing to it, the
 # microphone, the gyroscope, the clipboard and Opus decoding on HTTPS. A LAN
-# address can't get a public certificate, so a self-signed one is made once
-# (the phone shows a warning the first time). Plain HTTP on the same port is
-# redirected to HTTPS.
+# address can't get a public certificate, so a self-signed one is made once.
+# The same port answers both: HTTP by default (no browser warning), and
+# HTTPS for whoever opts into those extras (or for everyone with --https).
 def ensure_cert(ip: str) -> tuple[Path, Path] | None:
     cert, key, meta = CONF_DIR / "cert.pem", CONF_DIR / "key.pem", CONF_DIR / "cert.json"
     try:
@@ -139,6 +139,7 @@ def ensure_cert(ip: str) -> tuple[Path, Path] | None:
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     tls: ssl.SSLContext | None = None
+    force_https = False
 
     def finish_request(self, request, client_address):
         # Runs in the request's own thread, so a slow client doesn't block others.
@@ -1092,9 +1093,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(json.dumps({"ok": False, "reason": result}).encode(), "application/json")
             return
         self.send_response(303 if redirect else 200)
-        secure = "; Secure" if self.is_tls() else ""
+        # Not "Secure": the same pairing has to work on http:// and https://.
         self.send_header("Set-Cookie", f"{COOKIE}={self.pairing.token}; Max-Age=31536000; "
-                                       f"Path=/; HttpOnly; SameSite=Strict{secure}")
+                                       "Path=/; HttpOnly; SameSite=Strict")
         if redirect:
             self.send_header("Location", "/")
             self.end_headers()
@@ -1120,8 +1121,8 @@ class Handler(BaseHTTPRequestHandler):
         return isinstance(self.connection, ssl.SSLSocket)
 
     def to_https(self) -> bool:
-        """On a TLS server, send plain-HTTP visitors to the HTTPS address."""
-        if not self.server.tls or self.is_tls():
+        """With --https, send plain-HTTP visitors to the HTTPS address."""
+        if not self.server.force_https or self.is_tls():
             return False
         host = self.headers.get("Host") or f"{lan_ip()}:{self.server.server_port}"
         self.send_response(301)
@@ -1242,7 +1243,7 @@ class Handler(BaseHTTPRequestHandler):
     opus = False
 
     def caps(self) -> dict:
-        return {"tls": self.is_tls(), "uinput": uinput_ok(), "opus": self.opus,
+        return {"tls": self.is_tls(), "https": bool(self.server.tls), "uinput": uinput_ok(), "opus": self.opus,
                 "media": bool(shutil.which("playerctl")), "mic": bool(shutil.which("pactl")),
                 "clipboard": any(shutil.which(c) for c in ("xclip", "xsel", "wl-copy")),
                 "window": bool(shutil.which("xprop")), "bspwm": bool(shutil.which("bspc"))}
@@ -1496,8 +1497,11 @@ def main():
                         help="make a new PIN; every paired phone has to pair again")
     parser.add_argument("--input", choices=["auto", "x11", "uinput"], default="auto",
                         help="how to move the mouse and press keys (default: X11 XTest, uinput on Wayland)")
+    parser.add_argument("--https", action="store_true",
+                        help="make HTTPS the default: the QR code opens https:// (the phone warns about the "
+                             "certificate once) and plain HTTP is redirected")
     parser.add_argument("--no-tls", action="store_true",
-                        help="plain HTTP only (no app install, sharing, microphone, gyroscope)")
+                        help="plain HTTP only, no HTTPS at all")
     args = parser.parse_args()
     Handler.pairing = Pairing(new_pin=args.new_pin)
 
@@ -1515,9 +1519,10 @@ def main():
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ctx.load_cert_chain(*map(str, pair))
             server.tls = ctx
+            server.force_https = args.https
         else:
             print("aviso: sem openssl, servindo só HTTP")
-    url = f"{'https' if server.tls else 'http'}://{ip}:{args.port}"
+    url = f"{'https' if server.force_https else 'http'}://{ip}:{args.port}"
     print(f"\n  Abra no celular: {url}\n  PIN: {Handler.pairing.pin}")
     print(f"  Entrada: {type(Handler.xinput).__name__ if Handler.xinput else 'nenhuma'}"
           f" · controle virtual: {'sim' if uinput_ok() else 'não'} · Opus: {'sim' if Handler.opus else 'não'}\n")

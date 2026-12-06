@@ -10,8 +10,9 @@
     'Ajustes': 'Settings', 'Energia': 'Power', 'Atraso do áudio': 'Audio delay', 'Mínimo': 'Minimum', 'Normal': 'Normal',
     'Estável': 'Stable', 'Velocidade do mouse': 'Mouse speed', 'Mostrar o que está tocando': 'Show what is playing',
     'Botões do app em foco': 'Buttons for the focused app', 'Instalar como app': 'Install as an app',
-    'Abra pelo endereço https:// para instalar como app, compartilhar, usar o microfone e o giroscópio.':
-      'Open the https:// address to install it as an app, share to it, and use the microphone and gyroscope.',
+    'Recursos extras (instalar como app, compartilhar com o PC, microfone, mouse no ar e áudio mais leve) precisam do modo seguro. Na primeira vez o navegador mostra um aviso: toque em "Avançado" e depois em "Continuar".':
+      'Extras (install as an app, share to the PC, microphone, air mouse and lighter audio) need secure mode. The first time, the browser shows a warning: tap "Advanced", then "Proceed".',
+    'Ativar recursos extras': 'Turn on extras',
     'Arraste para mover · Toque = clique · 2 dedos = rolar': 'Drag to move · Tap = click · 2 fingers = scroll',
     '2 dedos tocando = botão direito · Toque duplo e arraste = segurar': '2-finger tap = right click · Double-tap and drag = hold',
     'Esquerdo': 'Left', 'Direito': 'Right', 'Controle PS2': 'PS2 pad', 'Controle SNES': 'SNES pad',
@@ -49,7 +50,7 @@
     'Abrir controle PS2': 'Open PS2 pad', 'Abrir controle SNES': 'Open SNES pad',
     'Mouse no ar': 'Air mouse', 'Mouse no ar (giroscópio)': 'Air mouse (gyroscope)',
     'Encoste o dedo no touchpad e aponte o celular': 'Rest a finger on the touchpad and point the phone',
-    'Microfone do celular no PC': "Phone's microphone on the PC", 'O microfone precisa da página em HTTPS': 'The microphone needs the page on HTTPS',
+    'Microfone do celular no PC': "Phone's microphone on the PC", 'O microfone precisa dos recursos extras (Ajustes → Ativar recursos extras)': 'The microphone needs the extras (Settings → Turn on extras)',
     'Microfone ligado. Dica: pare o áudio do celular para não dar eco': "Microphone on. Tip: stop the phone's audio to avoid echo",
     'Microfone ligado: escolha "Microfone do celular" no app': 'Microphone on: pick "Microfone do celular" in your app',
     'Outro celular já está usando o microfone': 'Another phone is already using the microphone',
@@ -60,7 +61,7 @@
     'O PC não deixou criar o controle virtual (veja o README)': "The PC didn't allow the virtual pad (see the README)",
     'Modo teclas: aperta as teclas do teclado (para emuladores)': 'Keys mode: presses keyboard keys (for emulators)',
     'Modo controle: o PC vê um controle de Xbox': 'Pad mode: the PC sees an Xbox controller',
-    'Volante: incline o celular': 'Wheel: tilt the phone', 'O volante precisa da página em HTTPS': 'The wheel needs the page on HTTPS',
+    'Volante: incline o celular': 'Wheel: tilt the phone', 'O volante precisa dos recursos extras (Ajustes → Ativar recursos extras)': 'The wheel needs the extras (Settings → Turn on extras)',
     'Volante ligado: segure reto e incline para virar': 'Wheel on: hold it level and tilt to steer',
   };
   window.LANG = pt ? 'pt' : 'en';
