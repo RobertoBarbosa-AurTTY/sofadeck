@@ -975,9 +975,29 @@ def media_art() -> tuple[bytes, str] | None:
     return None
 
 
-def media_command(arg: str):
+# A single YouTube video in Chrome has no next/previous track for MPRIS, so
+# the arrows press YouTube's own keys instead (in the focused browser).
+VIDEO_KEYS = {"next": ("CanGoNext", "shift+n"), "previous": ("CanGoPrevious", "alt+Left")}
+
+
+def media_can(prop: str) -> bool:
+    instance = out("playerctl", "metadata", "--format", "{{playerInstance}}").strip()
+    if not re.fullmatch(r"[\w.-]+", instance):
+        return True
+    res = out("busctl", "--user", "get-property", f"org.mpris.MediaPlayer2.{instance}",
+              "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", prop).strip()
+    return res != "b false"
+
+
+def media_command(arg: str, xinput: InputBackend | None):
     cmd, _, val = arg.partition(" ")
-    if cmd in ("play-pause", "next", "previous"):
+    if cmd in VIDEO_KEYS:
+        prop, keys = VIDEO_KEYS[cmd]
+        if not media_can(prop) and xinput:
+            xinput.key(keys)
+        else:
+            ok("playerctl", cmd)
+    elif cmd == "play-pause":
         ok("playerctl", cmd)
     elif cmd == "seek" and re.fullmatch(r"\d+(\.\d+)?", val):
         ok("playerctl", "position", val)
@@ -1376,7 +1396,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.paired() and self.same_origin():
                 self.binary_ws("camera", phone_cam, lambda data: data[:2] == b"\xff\xd8")
         elif file := static_file(path):
-            cache = "max-age=86400" if path.startswith("/icons/") else "no-cache"
+            # The app icons rarely change; the UI sprite (icons/ui.svg) changes with the code.
+            cache = "max-age=86400" if path.startswith("/icons/") and file.suffix == ".png" else "no-cache"
             self.reply(file.read_bytes(), content_type(file.name), cache)
         else:
             self.send_error(404)
@@ -1552,7 +1573,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_command(self, s: Session, msg: str):
         cmd, _, arg = msg.partition(" ")
-        x = self.app.input() if cmd in INPUT_COMMANDS or cmd == "btn" else None
+        x = self.app.input() if cmd in INPUT_COMMANDS or cmd in ("btn", "media") else None
         if cmd in INPUT_COMMANDS and not x:
             return  # no way to inject input (yet)
         try:
@@ -1613,7 +1634,7 @@ class Handler(BaseHTTPRequestHandler):
             elif cmd == "clip":
                 clipboard_set(arg[:100_000])
             elif cmd == "media":
-                media_command(arg)
+                media_command(arg, x)
             elif cmd == "btn" and arg.isdigit():
                 run_custom(int(arg), x)
             elif cmd == "power":
