@@ -1,9 +1,0 @@
-sd-app-shortcuts { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; align-items: center; }
-sd-app-shortcuts::-webkit-scrollbar { display: none; }
-sd-app-shortcuts .label { font-size: .72rem; color: var(--muted); white-space: nowrap; padding: 0 2px; }
-sd-app-shortcuts button {
-  flex: none; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line);
-  background: var(--card); font-size: .8rem; white-space: nowrap;
-}
-sd-app-shortcuts button:active { background: var(--accent); color: var(--on-color); }
-sd-app-shortcuts button.pad { border-color: var(--accent); color: var(--accent); }

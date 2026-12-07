@@ -8,7 +8,7 @@ import { toast } from './lib/toast.js';
 
 const COMPONENTS = [
   'top-bar', 'settings-panel', 'touchpad', 'mouse-buttons', 'game-pads', 'now-playing',
-  'app-shortcuts', 'tool-bar', 'keyboard-panel', 'app-launcher', 'window-menu', 'power-menu',
+  'tool-bar', 'keyboard-panel', 'app-launcher', 'window-menu', 'power-menu',
 ];
 
 const load = (names) => Promise.all(names.map((n) => import(`./components/${n}/${n}.js`)));

@@ -1,5 +1,5 @@
 // Links to the PS2 and SNES pads, and the overlay that opens them over this
-// page (so the audio keeps playing). openGame() is used by other components.
+// page (so the audio keeps playing).
 import { Component, define } from '../../lib/component.js';
 import { icon } from '../../lib/dom.js';
 import { t } from '../../lib/i18n.js';
@@ -10,7 +10,7 @@ const PADS = [['/ps2', 'ps2', 'Controle PS2'], ['/snes', 'snes', 'Controle SNES'
 
 let frame = null;  // the <iframe> of the open pad
 
-export function openGame(href) {
+function openGame(href) {
   frame.src = href;
   frame.hidden = false;
   pausePolling(true);

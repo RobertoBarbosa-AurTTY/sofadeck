@@ -28,7 +28,6 @@ No app to install on the phone, no account, no cloud: scan a QR code on your loc
 | 🎯 **Air mouse** | Point the phone and the cursor follows (gyroscope). A finger resting on the touchpad is the clutch, a tap clicks. *(extra)* |
 | 🎮 **Real gamepad** | Each phone becomes an **Xbox 360 controller** on the PC, with analog sticks: Steam, SDL games and emulators see it with no setup. **Several phones = players 1, 2, 3, 4.** Tilt the phone to steer in racing games *(extra)*. |
 | 🕹️ **Emulator keys** | The same PS2 and SNES layouts can press keyboard keys instead, for emulators set up with keys. |
-| 🧭 **Buttons for the focused app** | mpv/VLC get play, seek, fullscreen; PCSX2/snes9x/Steam get a shortcut to the gamepad. |
 | ▶️ **Now playing** | Cover, title, play/pause, next and a seek bar for Spotify, mpv, browser tabs and any MPRIS player. |
 | 🎙️ **Microphone** | The phone's microphone shows up on the PC as "Microfone do celular", for calls and games. *(extra)* |
 | 📷 **Webcam** | The phone's camera becomes a webcam named "sofadeck" for Meet, Discord, OBS or any video app, with the phone's mic turned on too. Front or back camera, with a small preview on the phone. Needs `./install.sh --webcam`. *(extra)* |

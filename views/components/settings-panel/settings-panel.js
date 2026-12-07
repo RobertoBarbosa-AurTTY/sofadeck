@@ -7,7 +7,7 @@ import { setSetting, setting } from '../../lib/store.js';
 import { player } from '../../features/audio.js';
 
 const DELAYS = [['0.06', 'Mínimo'], ['0.15', 'Normal'], ['0.35', 'Estável']];
-const CHECKS = [['showmedia', 'Mostrar o que está tocando'], ['showctx', 'Botões do app em foco']];
+const CHECKS = [['showmedia', 'Mostrar o que está tocando']];
 
 class SettingsPanel extends Component {
   render() {

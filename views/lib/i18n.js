@@ -9,7 +9,7 @@ const EN = {
   'Reconectando…': 'Reconnecting…', 'Tocar áudio': 'Play audio', 'Volume do PC': 'PC volume', 'PC mudo': 'PC muted', 'PC –': 'PC –',
   'Ajustes': 'Settings', 'Energia': 'Power', 'Atraso do áudio': 'Audio delay', 'Mínimo': 'Minimum', 'Normal': 'Normal',
   'Estável': 'Stable', 'Velocidade do mouse': 'Mouse speed', 'Mostrar o que está tocando': 'Show what is playing',
-  'Botões do app em foco': 'Buttons for the focused app', 'Instalar como app': 'Install as an app',
+  'Instalar como app': 'Install as an app',
   'Recursos extras (instalar como app, compartilhar com o PC, microfone, webcam, mouse no ar e áudio mais leve) precisam do modo seguro. Na primeira vez o navegador mostra um aviso: toque em "Avançado" e depois em "Continuar".':
     'Extras (install as an app, share to the PC, microphone, webcam, air mouse and lighter audio) need secure mode. The first time, the browser shows a warning: tap "Advanced", then "Proceed".',
   'Ativar recursos extras': 'Turn on extras',
@@ -51,8 +51,6 @@ const EN = {
   'Hibernando o PC…': 'Hibernating the PC…', 'Reiniciando o PC…': 'Restarting the PC…', 'Desligando o PC…': 'Powering off the PC…',
   'Hibernar não está configurado neste PC (falta a retomada pela swap).': "Hibernate isn't set up on this PC (it can't resume from swap).",
   'Anterior': 'Previous', 'Tocar/pausar': 'Play/pause', 'Próxima': 'Next', 'Posição': 'Position',
-  'Mudo': 'Mute',
-  'Abrir controle PS2': 'Open PS2 pad', 'Abrir controle SNES': 'Open SNES pad',
   'Mouse no ar': 'Air mouse', 'Mouse no ar (giroscópio)': 'Air mouse (gyroscope)',
   'Encoste o dedo no touchpad e aponte o celular': 'Rest a finger on the touchpad and point the phone',
   'Microfone do celular no PC': "Phone's microphone on the PC", 'O microfone precisa dos recursos extras (Ajustes → Ativar recursos extras)': 'The microphone needs the extras (Settings → Turn on extras)',

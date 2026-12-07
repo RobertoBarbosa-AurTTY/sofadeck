@@ -1349,7 +1349,7 @@ class Handler(BaseHTTPRequestHandler):
     # path -> function(handler) giving the JSON reply; all of them need pairing
     JSON_ROUTES = {
         "/caps": lambda h: h.caps(),
-        "/state": lambda h: {**pc_volume(), "window": focused_window(), "media": media_info()},
+        "/state": lambda h: {**pc_volume(), "media": media_info()},
         "/window": lambda h: window_info(),
         "/power": lambda h: power_actions(),
         "/apps": lambda h: h.apps_list(),

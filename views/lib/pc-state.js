@@ -1,4 +1,4 @@
-// The PC's state (volume, focused window, what is playing), polled every 2 s
+// The PC's state (volume and what is playing), polled every 2 s
 // while the page is visible. `pcState` fires "state" with the JSON.
 import { getJSON } from './dom.js';
 
