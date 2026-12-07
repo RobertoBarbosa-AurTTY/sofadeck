@@ -929,35 +929,120 @@ def handle_share(fields: dict[str, str], saved: list[Path]) -> dict:
 
 
 # --------------------------------------------------------------- media ----
-MEDIA_FMT = "\t".join(["{{status}}", "{{playerName}}", "{{title}}", "{{artist}}",
-                       "{{mpris:length}}", "{{position}}", "{{mpris:artUrl}}"])
+MEDIA_FMT = "\t".join(["{{playerInstance}}", "{{status}}", "{{playerName}}", "{{title}}", "{{artist}}",
+                       "{{mpris:length}}", "{{position}}", "{{mpris:artUrl}}", "{{xesam:url}}"])
+PLAYER_ID = re.compile(r"[\w.-]+")
+_last_player = ""
 
 
-def media_info() -> dict:
-    """What the active MPRIS player (Spotify, mpv, a browser tab...) is playing."""
-    parts = out("playerctl", "metadata", "--format", MEDIA_FMT).rstrip("\n").split("\t")
-    if len(parts) != 7 or parts[0] not in ("Playing", "Paused"):
-        return {}
-    status, player, title, artist, length, pos, art = parts
-    if art.startswith("file://"):
-        art = "/art"
-    elif not art.startswith("https://"):
-        art = ""
-    us = lambda v: int(v) / 1e6 if v.isdigit() else 0
-    return {"status": status.lower(), "player": player, "title": title, "artist": artist,
-            "length": us(length), "position": us(pos), "art": art}
+def media_players() -> list[dict]:
+    """Every MPRIS player with something loaded (Spotify, VLC, mpv, browser
+    tabs...), in one playerctl call."""
+    players = []
+    for line in out("playerctl", "-a", "metadata", "--format", MEDIA_FMT).splitlines():
+        parts = line.split("\t")
+        if len(parts) != 9 or parts[1] not in ("Playing", "Paused") or not PLAYER_ID.fullmatch(parts[0]):
+            continue
+        pid, status, player, title, artist, length, pos, art, url = parts
+        if art.startswith("file://"):
+            art = "/art"
+        elif not art.startswith("https://"):
+            art = ""
+        us = lambda v: int(v) / 1e6 if v.isdigit() else 0
+        file = media_file(url)
+        players.append({"id": pid, "status": status.lower(), "player": player, "title": title,
+                        "artist": artist, "length": us(length), "position": us(pos), "art": art,
+                        "file": file[1] if file else "", **media_source(player, title)})
+    return players
+
+
+def pick_player(players: list[dict], wanted: str = "") -> dict | None:
+    """The player the phone asked for; else the first one playing, else the
+    last one picked (paused, it is still the one on the phone), else the first
+    one. Plain `playerctl` takes the first listed even while another plays."""
+    global _last_player
+    ids = {p["id"]: p for p in players}
+    pick = (ids.get(wanted) or next((p for p in players if p["status"] == "playing"), None)
+            or ids.get(_last_player) or next(iter(players), None))
+    if pick and not wanted:
+        _last_player = pick["id"]
+    return pick
+
+
+def media_state() -> dict:
+    """For /state: every player, and the one shown when the phone chose none."""
+    players = media_players()
+    current = pick_player(players)
+    return {"media": current or {}, "players": players}
+
+
+def player_id(wanted: str) -> str:
+    """A player id from the phone, checked against the players running now."""
+    pick = pick_player(media_players(), wanted)
+    return pick["id"] if pick else ""
+
+
+def playerctl(player: str, *args: str) -> list[str]:
+    return ["playerctl", *(["-p", player] if player else []), *args]
+
+
+# Sites whose name the browser puts in the window title ("Video - YouTube - Chromium").
+MEDIA_SITES = (("YouTube", "youtube"), ("Netflix", "netflix"), ("SoundCloud", "soundcloud"),
+               ("Deezer", "deezer"), ("Spotify", "spotify"), ("Twitch", "twitch"))
+PLAYER_NAMES = {"vlc": "VLC", "chromium": "Chromium", "chrome": "Chrome", "firefox": "Firefox",
+                "brave": "Brave", "spotify": "Spotify", "mpv": "mpv"}
+MEDIA_FALLBACK_ICONS = ("multimedia-video-player", "applications-multimedia", "audio-x-generic")
+_media_sites: dict[tuple[str, str], dict] = {}
+
+
+def media_source(player: str, title: str) -> dict:
+    """The name and icon of what is playing: the site (YouTube...) when a browser
+    window shows the track's title next to the site's name, else the player's
+    own icon (vlc, spotify, firefox...). The window title only names the site
+    while its tab is the visible one, so a site, once seen, is kept for the
+    rest of the track."""
+    key = (player, title)
+    if key in _media_sites:
+        return _media_sites[key]
+    if title and shutil.which("wmctrl"):
+        for line in out("wmctrl", "-l").splitlines():
+            if title in line:
+                site = next((s for s in MEDIA_SITES if f" - {s[0]}" in line and find_icon(s[1])), None)
+                if site:
+                    if len(_media_sites) > 50:
+                        _media_sites.clear()
+                    _media_sites[key] = {"source": site[0], "icon": site[1]}
+                    return _media_sites[key]
+    base = player.split(".")[0].lower()
+    icon = next((n for n in (base, *MEDIA_FALLBACK_ICONS) if find_icon(n)), "")
+    return {"icon": icon, "source": PLAYER_NAMES.get(base, player.split(".")[0])}
+
+
+def media_file(url: str) -> tuple[Path, str] | None:
+    """The local file the player is playing (VLC, mpv...) and its type, when
+    it is audio or video the phone could play."""
+    url = urlparse(url)
+    if url.scheme != "file":
+        return None
+    path = Path(unquote(url.path))
+    ctype = mimetypes.guess_type(path.name)[0] or ""
+    if path.suffix.lower() == ".mkv":
+        ctype = "video/x-matroska"
+    if not ctype.startswith(("video/", "audio/")) or not path.is_file():
+        return None
+    return path, ctype
 
 
 IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"),
                (b"GIF8", ".gif"), (b"RIFF", ".webp"))
 
 
-def media_art() -> tuple[bytes, str] | None:
+def media_art(player: str) -> tuple[bytes, str] | None:
     """The current track's local cover and its content type. Only the file the
     player points at right now is served, and only if it really is an image:
     browsers (YouTube in Chrome, Firefox) hand over a temporary file with no
     extension, so the type comes from the file's first bytes."""
-    url = urlparse(out("playerctl", "metadata", "mpris:artUrl").strip())
+    url = urlparse(out(*playerctl(player, "metadata", "mpris:artUrl")).strip())
     if url.scheme != "file":
         return None
     path = Path(unquote(url.path))
@@ -980,27 +1065,31 @@ def media_art() -> tuple[bytes, str] | None:
 VIDEO_KEYS = {"next": ("CanGoNext", "shift+n"), "previous": ("CanGoPrevious", "alt+Left")}
 
 
-def media_can(prop: str) -> bool:
-    instance = out("playerctl", "metadata", "--format", "{{playerInstance}}").strip()
-    if not re.fullmatch(r"[\w.-]+", instance):
+def media_can(player: str, prop: str) -> bool:
+    if not player:
         return True
-    res = out("busctl", "--user", "get-property", f"org.mpris.MediaPlayer2.{instance}",
+    res = out("busctl", "--user", "get-property", f"org.mpris.MediaPlayer2.{player}",
               "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", prop).strip()
     return res != "b false"
 
 
 def media_command(arg: str, xinput: InputBackend | None):
+    """`[@player] cmd [value]`: the player is the one the phone shows."""
+    wanted = ""
+    if arg.startswith("@"):
+        wanted, _, arg = arg[1:].partition(" ")
+    player = player_id(wanted)
     cmd, _, val = arg.partition(" ")
     if cmd in VIDEO_KEYS:
         prop, keys = VIDEO_KEYS[cmd]
-        if not media_can(prop) and xinput:
+        if not media_can(player, prop) and xinput:
             xinput.key(keys)
         else:
-            ok("playerctl", cmd)
-    elif cmd == "play-pause":
-        ok("playerctl", cmd)
+            ok(*playerctl(player, cmd))
+    elif cmd in ("play-pause", "play", "pause"):
+        ok(*playerctl(player, cmd))
     elif cmd == "seek" and re.fullmatch(r"\d+(\.\d+)?", val):
-        ok("playerctl", "position", val)
+        ok(*playerctl(player, "position", val))
 
 
 # -------------------------------------------------------------- buttons ----
@@ -1025,15 +1114,13 @@ def run_custom(index: int, xinput: InputBackend | None):
         spawn(*(str(a) for a in b["run"]))
 
 
-# ----------------------------------------------------------- mic / cam ----
+# ----------------------------------------------------------------- mic ----
 class Busy(RuntimeError):
-    """Another phone is already using the microphone or the camera."""
+    """Another phone is already using the microphone."""
 
 
-MIC_LOCK, CAM_LOCK = threading.Lock(), threading.Lock()
+MIC_LOCK = threading.Lock()
 MIC_SOURCE = "sofadeck_mic"
-CAM_LABEL = "sofadeck"
-CAM_W, CAM_H = 1280, 720
 
 
 @contextlib.contextmanager
@@ -1078,57 +1165,6 @@ def phone_mic():
                 os.write(fd, data)
             except BlockingIOError:
                 pass  # nobody is recording: drop it instead of piling up delay
-        yield write
-
-
-def cam_device() -> str | None:
-    """The v4l2loopback device named "sofadeck" (see install.sh), if loaded."""
-    for d in sorted(Path("/sys/class/video4linux").glob("video*")):
-        try:
-            if (d / "name").read_text().strip() == CAM_LABEL:
-                return f"/dev/{d.name}"
-        except OSError:
-            continue
-    return None
-
-
-def stop_process(proc: subprocess.Popen):
-    try:
-        proc.stdin.close()
-    except OSError:
-        pass
-    try:
-        proc.wait(timeout=3)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
-
-
-@contextlib.contextmanager
-def phone_cam():
-    """Feeds JPEG frames from the phone's camera into the virtual webcam.
-    ffmpeg decodes them and writes 1280x720 YUV to the v4l2loopback device;
-    portrait frames get side bars instead of being stretched. Yields a
-    function that writes one JPEG frame."""
-    with contextlib.ExitStack() as undo:
-        undo.enter_context(exclusive(CAM_LOCK))
-        dev = cam_device()
-        if not dev:
-            raise RuntimeError("no virtual camera (v4l2loopback)")
-        vf = (f"scale={CAM_W}:{CAM_H}:force_original_aspect_ratio=decrease,"
-              f"pad={CAM_W}:{CAM_H}:(ow-iw)/2:(oh-ih)/2,format=yuv420p")
-        proc = subprocess.Popen(
-            ["ffmpeg", "-loglevel", "error", "-fflags", "nobuffer", "-probesize", "32",
-             "-analyzeduration", "0", "-use_wallclock_as_timestamps", "1",
-             "-f", "image2pipe", "-c:v", "mjpeg", "-i", "pipe:0",
-             "-vf", vf, "-fps_mode", "passthrough", "-f", "v4l2", dev],
-            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
-        undo.callback(stop_process, proc)
-        notify("Câmera do celular ligada", "Escolha a câmera \"sofadeck\" no app de vídeo")
-
-        def write(jpeg: bytes):
-            proc.stdin.write(jpeg)
-            proc.stdin.flush()
         yield write
 
 
@@ -1189,8 +1225,8 @@ def ws_frames(rfile, binary=False):
         if len(mask) < 4 or len(data) < length:
             return
         if mask != b"\0\0\0\0" and data:
-            # One big-integer XOR instead of a Python loop: camera frames are
-            # ~100 KB each, 25 times a second.
+            # One big-integer XOR instead of a Python loop: uploads and audio
+            # come in big frames.
             n = len(data)
             key = int.from_bytes((mask * (n // 4 + 1))[:n], "big")
             data = (int.from_bytes(data, "big") ^ key).to_bytes(n, "big")
@@ -1313,6 +1349,44 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_range(self, path: Path, ctype: str):
+        """A file in pieces (HTTP Range), so the phone's player can seek."""
+        try:
+            f = path.open("rb")
+        except OSError:
+            return self.send_error(404)
+        with f:
+            size = os.fstat(f.fileno()).st_size
+            start, end = 0, size - 1
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+                else:  # the last N bytes
+                    start = max(0, size - int(m.group(2)))
+                if start > end or start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            else:
+                self.send_response(200)
+            for name, value in (("Content-Type", ctype), ("Content-Length", str(end - start + 1)),
+                                ("Accept-Ranges", "bytes"), ("Cache-Control", "no-store"),
+                                ("X-Content-Type-Options", "nosniff")):
+                self.send_header(name, value)
+            self.end_headers()
+            f.seek(start)
+            left = end - start + 1
+            with contextlib.suppress(OSError):  # the phone moved on to another piece
+                while left > 0 and (chunk := f.read(min(256 * 1024, left))):
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+
     def reply_json(self, obj, code: int = 200, headers=()):
         self.reply(json.dumps(obj).encode(), "application/json", headers=headers, code=code)
 
@@ -1339,7 +1413,7 @@ class Handler(BaseHTTPRequestHandler):
     # --- routes -------------------------------------------------------------
     def caps(self) -> dict:
         return {"https": bool(self.app.tls), "uinput": uinput_ok(), "opus": self.app.opus,
-                "mic": bool(shutil.which("pactl")), "cam": bool(cam_device() and shutil.which("ffmpeg"))}
+                "mic": bool(shutil.which("pactl"))}
 
     def apps_list(self) -> list[dict]:
         self.app.apps = list_apps()
@@ -1349,7 +1423,7 @@ class Handler(BaseHTTPRequestHandler):
     # path -> function(handler) giving the JSON reply; all of them need pairing
     JSON_ROUTES = {
         "/caps": lambda h: h.caps(),
-        "/state": lambda h: {**pc_volume(), "media": media_info()},
+        "/state": lambda h: {**pc_volume(), **media_state()},
         "/window": lambda h: window_info(),
         "/power": lambda h: power_actions(),
         "/apps": lambda h: h.apps_list(),
@@ -1371,8 +1445,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.pair(query.get("pin", [""])[0], redirect=True)
         elif path == "/art":
             if self.paired():
-                if art := media_art():
+                if art := media_art(player_id(query.get("p", [""])[0])):
                     self.reply_image(*art)
+                else:
+                    self.send_error(404)
+        elif path == "/media-file":
+            if self.paired():
+                url = out(*playerctl(player_id(query.get("p", [""])[0]), "metadata", "xesam:url")).strip()
+                if file := media_file(url):
+                    self.send_range(*file)
+                else:
+                    self.send_error(404)
+        elif path == "/media-icon":
+            if self.paired():
+                name = query.get("n", [""])[0]
+                icon = find_icon(name) if re.fullmatch(r"[\w.+-]+", name) else None
+                if icon:
+                    self.reply_image(icon.read_bytes(), content_type(icon.name), "max-age=86400")
                 else:
                     self.send_error(404)
         elif path == "/icon":
@@ -1392,9 +1481,6 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/mic":
             if self.paired() and self.same_origin():
                 self.binary_ws("microfone", phone_mic, lambda data: True)
-        elif path == "/cam":
-            if self.paired() and self.same_origin():
-                self.binary_ws("camera", phone_cam, lambda data: data[:2] == b"\xff\xd8")
         elif file := static_file(path):
             # The app icons rarely change; the UI sprite (icons/ui.svg) changes with the code.
             cache = "max-age=86400" if path.startswith("/icons/") and file.suffix == ".png" else "no-cache"
@@ -1525,8 +1611,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def binary_ws(self, label: str, open_sink, accept):
-        """Binary WebSocket feeding the sink open_sink() yields (mic audio,
-        camera frames). Messages accept() rejects are dropped. Answers "ok",
+        """Binary WebSocket feeding the sink open_sink() yields (mic audio). Messages accept() rejects are dropped. Answers "ok",
         "busy" or "error" first."""
         self.ws_handshake()
         ip = self.client_address[0]

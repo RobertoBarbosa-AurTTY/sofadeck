@@ -1,10 +1,76 @@
-sd-now-playing { display: flex; align-items: center; gap: 4px; padding: 8px 10px; }
-sd-now-playing .art { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--line); flex: none; margin-right: 6px; }
-sd-now-playing .info { flex: 1; min-width: 0; }
-sd-now-playing .title, sd-now-playing .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-sd-now-playing .title { font-size: .85rem; font-weight: 600; }
-sd-now-playing .artist { font-size: .75rem; color: var(--muted); }
-sd-now-playing .pos { margin: 2px 0 0; height: 14px; }
-sd-now-playing .icon-btn { width: 36px; height: 36px; border: 0; }
-sd-now-playing .play .when-playing, sd-now-playing .play.playing .when-paused { display: none; }
-sd-now-playing .play.playing .when-playing { display: block; }
+/* The element itself takes no room in the page: the bubble floats. */
+sd-now-playing { display: contents; }
+
+sd-now-playing .bubble {
+  position: fixed; z-index: 8; width: 56px; height: 56px; padding: 0; border-radius: 50%;
+  border: 2px solid var(--line); background: var(--card); display: grid; place-items: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45); touch-action: none;
+  transition: left .18s ease-out, top .18s ease-out, border-color .2s;
+}
+sd-now-playing .bubble.dragging { transition: none; transform: scale(1.08); }
+sd-now-playing .bubble.playing { border-color: var(--accent); animation: sd-bubble-pulse 2s ease-in-out infinite; }
+sd-now-playing .bubble .app { width: 34px; height: 34px; object-fit: contain; pointer-events: none; }
+sd-now-playing .bubble .fallback { width: 24px; height: 24px; }
+sd-now-playing .bubble .app:not([hidden]) + .fallback { display: none; }
+sd-now-playing .bubble .state {
+  position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--warn); color: var(--on-color); display: grid; place-items: center;
+}
+sd-now-playing .bubble .state .i { width: 12px; height: 12px; }
+sd-now-playing .bubble.playing .state { display: none; }
+sd-now-playing .bubble .count {
+  position: absolute; right: -4px; top: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: var(--accent); color: var(--on-color); font-size: .72rem; font-weight: 700; line-height: 20px;
+}
+@keyframes sd-bubble-pulse {
+  50% { box-shadow: 0 4px 14px rgba(0, 0, 0, .45), 0 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent); }
+}
+
+/* The popup. */
+dialog.now-playing .player { display: flex; align-items: center; gap: 8px; min-width: 0; }
+dialog.now-playing .player img { width: 22px; height: 22px; object-fit: contain; }
+dialog.now-playing .players { display: flex; gap: 8px; overflow-x: auto; margin: 0 0 12px; padding-bottom: 2px; }
+dialog.now-playing .players button {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; border-radius: 19px;
+  border: 1px solid var(--line); background: var(--bg); font-size: .82rem;
+}
+dialog.now-playing .players button.chosen { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg)); }
+dialog.now-playing .players .name { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; max-width: 130px; }
+dialog.now-playing .players .name b { font-weight: 600; }
+dialog.now-playing .players .name small { max-width: 100%; color: var(--muted); font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+dialog.now-playing .players button { height: 44px; border-radius: 22px; }
+dialog.now-playing .players img { width: 20px; height: 20px; object-fit: contain; }
+dialog.now-playing .players .live { width: 14px; height: 14px; color: var(--ok); }
+dialog.now-playing .cover {
+  border-radius: 12px; overflow: hidden; background: var(--bg); margin-bottom: 12px;
+  display: grid; place-items: center; max-height: 38vh;
+}
+dialog.now-playing .art { display: block; width: 100%; max-height: 38vh; object-fit: contain; }
+dialog.now-playing .title { font-weight: 600; margin: 0 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+dialog.now-playing .artist { font-size: .85rem; color: var(--muted); margin: 2px 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+dialog.now-playing .seek { margin: 10px 4px 0; }
+dialog.now-playing .times { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+dialog.now-playing .controls { display: flex; justify-content: center; align-items: center; gap: 22px; margin-top: 10px; }
+dialog.now-playing .controls .icon-btn { width: 52px; height: 52px; border-radius: 50%; }
+dialog.now-playing .controls .i { width: 24px; height: 24px; }
+dialog.now-playing .controls .play { width: 66px; height: 66px; background: var(--accent); color: var(--on-color); border-color: var(--accent); }
+dialog.now-playing .controls .play .i { width: 30px; height: 30px; }
+dialog.now-playing .play .when-playing, dialog.now-playing .play.playing .when-paused { display: none; }
+dialog.now-playing .play.playing .when-playing { display: block; }
+dialog.now-playing .handoff {
+  width: 100%; height: 48px; margin-top: 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--bg); display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600;
+}
+dialog.now-playing .handoff:active { background: var(--accent); color: var(--on-color); border-color: var(--accent); }
+
+/* A local file playing on the phone. */
+dialog.phone-player {
+  margin: 0; padding: 0; border: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  background: #000; color: var(--fg); display: none; flex-direction: column;
+}
+dialog.phone-player[open] { display: flex; }
+dialog.phone-player .bar {
+  display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 10px 8px;
+}
+dialog.phone-player .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .9rem; }
+dialog.phone-player video { flex: 1; min-height: 0; width: 100%; background: #000; }

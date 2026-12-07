@@ -1,5 +1,5 @@
-// Top bar: play the PC's audio on the phone, the PC's volume, and the mic,
-// camera and settings buttons.
+// Top bar: play the PC's audio on the phone, the PC's volume, and the mic
+// and settings buttons.
 import { caps, secure } from '../../lib/caps.js';
 import { Component, define } from '../../lib/component.js';
 import { send } from '../../lib/control.js';
@@ -8,10 +8,9 @@ import { t } from '../../lib/i18n.js';
 import { pcState } from '../../lib/pc-state.js';
 import { toast } from '../../lib/toast.js';
 import { player } from '../../features/audio.js';
-import { camera } from '../../features/camera.js';
 import { mic } from '../../features/mic.js';
 
-// Messages for the mic and camera buttons (full strings, so they translate).
+// Messages for the mic button (full strings, so they translate).
 const MESSAGES = {
   mic: {
     extras: 'O microfone precisa dos recursos extras (Ajustes → Ativar recursos extras)',
@@ -19,15 +18,9 @@ const MESSAGES = {
     busy: 'Outro celular já está usando o microfone',
     failed: 'O PC não conseguiu criar o microfone',
   },
-  cam: {
-    extras: 'A câmera precisa dos recursos extras (Ajustes → Ativar recursos extras)',
-    denied: 'Sem permissão para a câmera',
-    busy: 'Outro celular já está usando a câmera',
-    failed: 'O PC não tem a câmera virtual (veja o README)',
-  },
 };
 
-// Why a mic/camera start failed: the browser refused, or the PC answered.
+// Why a mic start failed: the browser refused, or the PC answered.
 const failure = (e, m) => t(e.name === 'NotAllowedError' ? m.denied : e.message === 'busy' ? m.busy : m.failed);
 
 class TopBar extends Component {
@@ -40,7 +33,6 @@ class TopBar extends Component {
           <input class="volume" type="range" min="0" max="100" value="50" aria-label="${t('Volume do PC')}">
         </div>
         <button class="icon-btn mic" aria-label="${t('Microfone do celular no PC')}" hidden>${icon('mic')}</button>
-        <button class="icon-btn cam" aria-label="${t('Câmera do celular como webcam do PC')}" hidden>${icon('cam')}</button>
         <button class="icon-btn gear" aria-label="${t('Ajustes')}">${icon('gear')}</button>
       </div>`;
   }
@@ -85,15 +77,13 @@ class TopBar extends Component {
     });
   }
 
-  // Mic and camera need HTTPS; on plain HTTP the buttons explain how to turn it on.
+  // The mic needs HTTPS; on plain HTTP the buttons explain how to turn it on.
   async setupMedia() {
     const c = await caps;
     const offerable = c.https || secure;
     const toggles = [
       { btn: this.$('.mic'), feature: mic, can: c.mic, msgs: MESSAGES.mic,
         onOk: () => toast(t(player.playing ? 'Microfone ligado. Dica: pare o áudio do celular para não dar eco' : 'Microfone ligado: escolha "Microfone do celular" no app')) },
-      { btn: this.$('.cam'), feature: camera, can: c.cam, msgs: MESSAGES.cam,
-        onOk: () => toast(t('Webcam ligada: escolha a câmera "sofadeck" no app do PC'), 3000) },
     ];
     for (const { btn, feature, can, msgs, onOk } of toggles) {
       btn.hidden = !(can && offerable);

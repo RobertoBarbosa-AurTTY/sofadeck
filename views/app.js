@@ -2,6 +2,7 @@
 // the components, connects and starts following the PC's state.
 import { stylesLoaded } from './lib/component.js';
 import { connect } from './lib/control.js';
+import { iconsLoaded } from './lib/dom.js';
 import { t } from './lib/i18n.js';
 import { startPolling } from './lib/pc-state.js';
 import { toast } from './lib/toast.js';
@@ -30,7 +31,9 @@ function sharedResult() {
 async function main() {
   const paired = await fetch('/paired', { cache: 'no-store' }).then((r) => r.status !== 401, () => true);
   if (!paired) {
-    document.body.replaceChildren(document.createElement('sd-pair-dialog'));
+    // Only the components go: the icon sprite (lib/dom.js) lives in the body too.
+    for (const el of [...document.body.children]) if (el.localName.startsWith('sd-')) el.remove();
+    document.body.append(document.createElement('sd-pair-dialog'));
     await load(['pair-dialog']);
   } else {
     await load(COMPONENTS);
@@ -38,7 +41,7 @@ async function main() {
     startPolling();
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
-  await stylesLoaded();
+  await Promise.all([stylesLoaded(), iconsLoaded]);
   document.body.hidden = false;
   sharedResult();
 }

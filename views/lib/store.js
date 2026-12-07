@@ -15,7 +15,7 @@ export const store = {
   setJSON(key, value) { this.set(key, JSON.stringify(value)); },
 };
 
-const DEFAULTS = { lat: '0.15', sens: '1.6', showmedia: '1', camface: 'user' };
+const DEFAULTS = { lat: '0.15', sens: '1.6', showmedia: '1' };
 
 /** User settings with defaults; `settings` fires "change" (detail = key). */
 export const settings = new EventTarget();

@@ -1,4 +1,4 @@
-// A binary WebSocket that sends media to the PC (/mic, /cam). The PC answers
+// A binary WebSocket that sends media to the PC (/mic). The PC answers
 // "ok" when it is ready, or "busy" / "error". Resolves with the open socket.
 import { wsURL } from '../lib/control.js';
 
@@ -24,7 +24,7 @@ export function teardown(s) {
   if (s.sock && s.sock.readyState <= WebSocket.OPEN) s.sock.close();
 }
 
-/** A start/stop media feature (mic, camera): `cur` is the live session, and
+/** A start/stop media feature (the mic): `cur` is the live session, and
  * a start that is overtaken (stopped or restarted meanwhile) cleans up after
  * itself. Fires "change" when it turns on or off. */
 export class MediaFeature extends EventTarget {

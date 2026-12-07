@@ -8,7 +8,6 @@ import { icon } from '../../lib/dom.js';
 import { t } from '../../lib/i18n.js';
 import { setting, settings } from '../../lib/store.js';
 import { toast } from '../../lib/toast.js';
-import '../camera-preview/camera-preview.js';
 
 const TAP_MS = 220, TAP_MOVE = 12, DRAG_GAP = 280, SCROLL_STEP = 22;
 
@@ -18,7 +17,6 @@ class Touchpad extends Component {
       <div class="pad">
         <button class="air" aria-label="${t('Mouse no ar (giroscópio)')}" hidden>${icon('air')}<span>${t('Mouse no ar')}</span></button>
         <span class="dot"></span>
-        <sd-camera-preview></sd-camera-preview>
         <p class="hint">${t('Arraste para mover · Toque = clique · 2 dedos = rolar')}<br>${t('2 dedos tocando = botão direito · Toque duplo e arraste = segurar')}</p>
       </div>`;
   }
@@ -42,8 +40,8 @@ class Touchpad extends Component {
     this.setupAir();
   }
 
-  // Touches on the pad's own buttons and on the camera preview aren't gestures.
-  ignored(e) { return e.target.closest('button, sd-camera-preview'); }
+  // Touches on the pad's own buttons aren't gestures.
+  ignored(e) { return e.target.closest('button'); }
 
   // Mouse motion is summed and sent once per animation frame.
   move(dx, dy) {

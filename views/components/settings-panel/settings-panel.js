@@ -20,7 +20,7 @@ class SettingsPanel extends Component {
         ${CHECKS.map(([key, name]) => `<label class="check"><input type="checkbox" data-key="${key}"> ${t(name)}</label>`).join('')}
         <button class="wide install" hidden>${t('Instalar como app')}</button>
         <div class="extras" hidden>
-          <p class="tip">${t('Recursos extras (instalar como app, compartilhar com o PC, microfone, webcam, mouse no ar e áudio mais leve) precisam do modo seguro. Na primeira vez o navegador mostra um aviso: toque em "Avançado" e depois em "Continuar".')}</p>
+          <p class="tip">${t('Recursos extras (instalar como app, compartilhar com o PC, microfone, mouse no ar e áudio mais leve) precisam do modo seguro. Na primeira vez o navegador mostra um aviso: toque em "Avançado" e depois em "Continuar".')}</p>
           <button class="wide go-https">${t('Ativar recursos extras')}</button>
         </div>
       </div>`;
