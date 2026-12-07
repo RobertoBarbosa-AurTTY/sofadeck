@@ -51,7 +51,7 @@ const EN = {
   'Hibernando o PC…': 'Hibernating the PC…', 'Reiniciando o PC…': 'Restarting the PC…', 'Desligando o PC…': 'Powering off the PC…',
   'Hibernar não está configurado neste PC (falta a retomada pela swap).': "Hibernate isn't set up on this PC (it can't resume from swap).",
   'Anterior': 'Previous', 'Tocar/pausar': 'Play/pause', 'Próxima': 'Next', 'Posição': 'Position',
-  'Recarregar': 'Reload', 'Nova aba': 'New tab', 'Fechar aba': 'Close tab', 'Reabrir aba': 'Reopen tab', 'Mudo': 'Mute',
+  'Mudo': 'Mute',
   'Abrir controle PS2': 'Open PS2 pad', 'Abrir controle SNES': 'Open SNES pad',
   'Mouse no ar': 'Air mouse', 'Mouse no ar (giroscópio)': 'Air mouse (gyroscope)',
   'Encoste o dedo no touchpad e aponte o celular': 'Rest a finger on the touchpad and point the phone',

@@ -1,5 +1,5 @@
-// A row of buttons for the focused app: browser and player keys, or a link to
-// the right game pad for emulators.
+// A row of buttons for the focused app: player keys, or a link to the right
+// game pad for emulators.
 import { Component, define } from '../../lib/component.js';
 import { send } from '../../lib/control.js';
 import { esc, vibrate } from '../../lib/dom.js';
@@ -9,8 +9,6 @@ import { setting, settings } from '../../lib/store.js';
 import { openGame } from '../game-pads/game-pads.js';
 
 const RULES = [
-  { re: /firefox|librewolf|chrom|brave|vivaldi|opera|zen|epiphany|qutebrowser|floorp|waterfox/i, keys: [
-    ['←', 'alt+Left'], ['→', 'alt+Right'], ['Recarregar', 'F5'], ['Nova aba', 'ctrl+t'], ['Fechar aba', 'ctrl+w'], ['Reabrir aba', 'ctrl+shift+t'], ['Tela cheia', 'F11']] },
   { re: /^(mpv|vlc|celluloid|totem|haruna|smplayer|io\.github\.celluloid_player\.celluloid)$/i, keys: [
     ['⏯', 'space'], ['−5s', 'Left'], ['+5s', 'Right'], ['Mudo', 'm'], ['Tela cheia', 'f']] },
   { re: /pcsx2/i, pads: [['Abrir controle PS2', '/ps2']] },
