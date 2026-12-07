@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icons/icon.svg" alt="" width="96" height="96">
+<img src="views/icons/icon.svg" alt="" width="96" height="96">
 
 # sofadeck
 
@@ -136,12 +136,29 @@ The phone only sends the button's number: the commands live on the PC.
 ## Security
 
 - It only answers devices on the **local network** (private and loopback addresses).
-- Everything needs **pairing**. The PIN is saved in `~/.config/sofadeck/pairing.json` (mode 600). After 5 wrong PINs, pairing is locked for a minute.
+- Everything needs **pairing**. The PIN is saved in `~/.config/sofadeck/pairing.json` (mode 600). After 5 wrong PINs, that device is locked out for a minute (and everyone is, after 20 wrong PINs within a minute).
 - By default traffic is **plain HTTP**, so use it on networks you trust, such as your home Wi-Fi, not on public Wi-Fi. With the extras turned on (or `--https`) it is **encrypted** with a self-signed certificate (`~/.config/sofadeck/cert.pem`), which the phone can't verify, so pair on a network you trust anyway.
 - Control connections and uploads must come from the sofadeck page itself, so other websites open on the phone can't use the pairing.
 - A paired phone can type text, which means it can do anything you can do at the keyboard. Run `--new-pin` if you lose a paired phone.
 - `--uinput` lets programs of the logged-in user create virtual input devices, as game controller drivers do.
 - The webcam only sends video while its button is on (it shows in red, with a preview on the phone), and the phone's browser asks for camera permission the first time.
+
+## Project layout
+
+No build step and no dependencies: the server is one Python file using only the standard library, and the phone's pages are plain HTML, CSS and JavaScript modules.
+
+```
+server.py              HTTP/WebSocket server, input injection, audio, mic, webcam
+install.sh             installs the user service (and the optional extras)
+views/                 everything the phone loads
+  index.html, app.js   main page: only component tags; app.js loads them
+  components/<name>/   one Web Component per piece of the screen (<name>.js + <name>.css)
+  features/            audio player, phone mic, webcam (no UI)
+  lib/                 shared helpers: control socket, PC state, settings, i18n, ...
+  gamepad.html         the PS2/SNES pads (gamepad/: layout, touch, mode, tilt)
+  styles/base.css      theme and shared styles
+  icons/               app icon and the UI icon sprite (ui.svg)
+```
 
 ## Status
 

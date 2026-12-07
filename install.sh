@@ -9,6 +9,8 @@
 set -eu
 DIR=$(cd "$(dirname "$0")" && pwd)
 UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/sofadeck.service"
+# What the service needs from your graphical session to move the mouse.
+SESSION_VARS="DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP"
 
 for cmd in python3 parec; do
     command -v "$cmd" >/dev/null || { echo "missing: $cmd (see the README's requirements)"; exit 1; }
@@ -58,7 +60,7 @@ Description=sofadeck: phone as speaker, touchpad, keyboard and gamepad
 After=pipewire-pulse.service graphical-session.target
 
 [Service]
-ExecStart=/usr/bin/env python3 -u $DIR/server.py
+ExecStart=/usr/bin/env python3 -u "$DIR/server.py"
 Restart=on-failure
 RestartSec=3
 
@@ -66,19 +68,20 @@ RestartSec=3
 WantedBy=default.target
 UNIT
 
-# The service needs to know your display to move the mouse.
-systemctl --user import-environment DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP 2>/dev/null || true
+# shellcheck disable=SC2086 # one name per word
+systemctl --user import-environment $SESSION_VARS 2>/dev/null || true
 systemctl --user daemon-reload
 systemctl --user enable --now sofadeck.service
 sleep 1
 journalctl --user -u sofadeck -n 30 --no-pager -o cat 2>/dev/null || true
 cat <<MSG
 
-Installed. If the mouse doesn't move after a reboot, add this to your
-window manager's autostart (bspwmrc, i3 config, Hyprland exec-once...):
+Installed. The service picks up your display when the session starts. If
+the mouse never moves after a reboot, your session doesn't share it with
+systemd: add this to your window manager's autostart (bspwmrc, i3 config,
+Hyprland exec-once...):
 
-    systemctl --user import-environment DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_SESSION_TYPE
-    systemctl --user restart sofadeck
+    systemctl --user import-environment $SESSION_VARS
 
 The address and PIN: journalctl --user -u sofadeck
 MSG

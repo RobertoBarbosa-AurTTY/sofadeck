@@ -1,0 +1,31 @@
+sd-app-launcher {
+  position: fixed; inset: 0; z-index: 9; background: var(--bg); display: flex; flex-direction: column; gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+sd-app-launcher .head { display: flex; gap: 8px; }
+sd-app-launcher .head .icon-btn { width: 44px; height: 44px; background: var(--card); }
+sd-app-launcher .tabs { display: flex; gap: 6px; overflow-x: auto; flex: none; scrollbar-width: none; }
+sd-app-launcher .tabs::-webkit-scrollbar { display: none; }
+sd-app-launcher .tabs button {
+  flex: none; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line);
+  background: transparent; font-size: .82rem; color: var(--muted); white-space: nowrap;
+}
+sd-app-launcher .tabs button.sel { font-weight: 600; }
+sd-app-launcher .list {
+  flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px; align-content: start; overscroll-behavior: contain;
+}
+sd-app-launcher .section { grid-column: 1 / -1; margin: 6px 4px 0; font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+sd-app-launcher .msg { grid-column: 1 / -1; text-align: center; color: var(--muted); }
+sd-app-launcher .app {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px;
+  border: 0; border-radius: 14px; background: transparent; min-width: 0;
+}
+sd-app-launcher .app:active { background: var(--card); }
+sd-app-launcher .app.fav::after { content: "★"; position: absolute; top: 4px; right: 10px; font-size: .75rem; color: var(--warn); }
+sd-app-launcher .app img, sd-app-launcher .app .ph { width: 48px; height: 48px; object-fit: contain; }
+sd-app-launcher .app .ph { display: grid; place-items: center; border-radius: 12px; background: var(--line); font-weight: 600; font-size: 1.2rem; }
+sd-app-launcher .app span {
+  font-size: .74rem; line-height: 1.2; text-align: center; overflow: hidden; word-break: break-word;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}

@@ -1,0 +1,7 @@
+sd-pair-dialog { flex: 1; display: grid; place-items: center; }
+sd-pair-dialog form { width: min(100%, 340px); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+sd-pair-dialog h2 { margin: 0; font-size: 1.1rem; }
+sd-pair-dialog p { margin: 0; font-size: .85rem; color: var(--muted); }
+sd-pair-dialog .text-input { flex: none; text-align: center; font-size: 1.4rem; letter-spacing: .4em; }
+sd-pair-dialog .pair { height: 44px; border-radius: 12px; border: 0; background: var(--accent); color: var(--on-color); font-weight: 600; }
+sd-pair-dialog .error { color: var(--err); min-height: 1em; }

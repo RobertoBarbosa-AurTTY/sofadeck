@@ -1,0 +1,67 @@
+/* Theme and shared pieces for every page. Component styles live next to each
+   component (components/<name>/<name>.css). */
+:root {
+  --bg: #111318; --card: #1b1e25; --line: #2c303a; --fg: #e8eaf0; --muted: #8a90a0;
+  --accent: #7aa2f7; --ok: #9ece6a; --warn: #e0af68; --err: #f7768e;
+  --on-color: var(--bg);   /* text on an accent background */
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  user-select: none; -webkit-user-select: none; overscroll-behavior: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
+.i { width: 20px; height: 20px; flex: none; }
+
+/* Selected / pressed / on: one look everywhere. */
+.sel, .on, .down { background: var(--accent) !important; color: var(--on-color) !important; border-color: var(--accent) !important; }
+
+.card { background: var(--card); border-radius: 14px; }
+.text-input {
+  flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); color: var(--fg); padding: 0 12px; font: inherit; user-select: text;
+}
+
+.icon-btn {
+  flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line);
+  background: transparent; display: grid; place-items: center;
+}
+.icon-btn.recording { background: var(--err); color: var(--on-color); border-color: var(--err); }
+
+.toast {
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-size: .85rem;
+  max-width: 86vw; text-align: center;
+}
+
+/* Bottom sheets (lib/sheet.js) on the native <dialog>. */
+dialog.sheet {
+  margin: auto 0 0; padding: 0; border: 0; width: 100%; max-width: 100%;
+  background: transparent; color: inherit;
+}
+dialog.sheet::backdrop { background: rgba(8, 9, 12, .7); }
+.sheet-body {
+  background: var(--card); border-radius: 20px 20px 0 0; border-top: 1px solid var(--line);
+  padding: 16px 14px max(16px, env(safe-area-inset-bottom));
+}
+.sheet-body h3 { margin: 0 4px 12px; font-size: .95rem; display: flex; justify-content: space-between; align-items: center; }
+.sheet-body .note { margin: 12px 4px 0; font-size: .75rem; color: var(--muted); min-height: 1em; }
+.sheet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sheet-btn {
+  height: 78px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: .8rem;
+}
+.sheet-btn .i { width: 24px; height: 24px; }
+.sheet-btn:disabled { opacity: .35; }
+.sheet-btn.danger { color: var(--err); }
+.sheet-btn.armed { background: var(--err); border-color: var(--err); color: var(--on-color); font-weight: 600; }
+
+/* The main page: a column filling the screen (the touchpad takes the rest). */
+body.main {
+  display: flex; flex-direction: column; gap: 10px; height: 100dvh;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}

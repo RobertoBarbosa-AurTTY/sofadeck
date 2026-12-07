@@ -1,0 +1,10 @@
+sd-now-playing { display: flex; align-items: center; gap: 4px; padding: 8px 10px; }
+sd-now-playing .art { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--line); flex: none; margin-right: 6px; }
+sd-now-playing .info { flex: 1; min-width: 0; }
+sd-now-playing .title, sd-now-playing .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+sd-now-playing .title { font-size: .85rem; font-weight: 600; }
+sd-now-playing .artist { font-size: .75rem; color: var(--muted); }
+sd-now-playing .pos { margin: 2px 0 0; height: 14px; }
+sd-now-playing .icon-btn { width: 36px; height: 36px; border: 0; }
+sd-now-playing .play .when-playing, sd-now-playing .play.playing .when-paused { display: none; }
+sd-now-playing .play.playing .when-playing { display: block; }

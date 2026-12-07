@@ -1,0 +1,10 @@
+sd-window-menu .sheet-grid { grid-template-columns: repeat(4, 1fr); }
+sd-window-menu .sheet-btn { font-size: .72rem; text-align: center; padding: 0 2px; }
+sd-window-menu .win-title { margin: -4px 4px 14px; font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+sd-window-menu b { color: inherit; font-weight: 600; }
+sd-window-menu h4 { margin: 14px 4px 8px; font-size: .78rem; font-weight: 500; color: var(--muted); }
+sd-window-menu .list { display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
+sd-window-menu .hidden-win {
+  text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
+  font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}

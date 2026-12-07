@@ -1,0 +1,2 @@
+sd-mouse-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+sd-mouse-buttons button { height: 54px; border: 1px solid var(--line); touch-action: none; }

@@ -1,0 +1,14 @@
+sd-top-bar .bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+sd-top-bar .play {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0;
+  background: var(--accent); color: var(--on-color); display: grid; place-items: center;
+}
+sd-top-bar .play .i { width: 22px; height: 22px; }
+sd-top-bar .play.playing { background: var(--ok); }
+sd-top-bar .play .when-on, sd-top-bar .play.playing .when-off { display: none; }
+sd-top-bar .play.playing .when-on { display: block; }
+sd-top-bar .info { flex: 1; min-width: 0; }
+sd-top-bar .row { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
+sd-top-bar .status.ok { color: var(--ok); }
+sd-top-bar .status.warn { color: var(--warn); }
+sd-top-bar .status.err { color: var(--err); }

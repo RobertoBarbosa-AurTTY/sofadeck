@@ -1,0 +1,15 @@
+sd-keyboard { display: flex; flex-direction: column; gap: 8px; }
+sd-keyboard .row { display: flex; gap: 8px; }
+sd-keyboard .key {
+  flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
+  font-size: .85rem; display: grid; place-items: center;
+}
+sd-keyboard .key:active { background: var(--line); }
+sd-keyboard .key.send { flex: none; padding: 0 16px; background: var(--accent); color: var(--on-color); border-color: var(--accent); }
+sd-keyboard .key.wide { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: .78rem; }
+sd-keyboard .key.wide .i { width: 16px; height: 16px; }
+sd-keyboard .i.r270 { transform: rotate(270deg); }
+sd-keyboard .i.r90 { transform: rotate(90deg); }
+sd-keyboard .i.r180 { transform: rotate(180deg); }
+sd-keyboard .custom { flex-wrap: wrap; }
+sd-keyboard .custom .key { flex: 1 0 28%; }
